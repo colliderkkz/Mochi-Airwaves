@@ -1,0 +1,15 @@
+CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT NOT NULL, handle TEXT NOT NULL, avatar TEXT, muted INTEGER DEFAULT 0, restricted INTEGER DEFAULT 0);
+CREATE TABLE sessions(token TEXT PRIMARY KEY,user TEXT REFERENCES users(id), expires INTEGER NOT NULL);
+CREATE TABLE oauth(state TEXT PRIMARY KEY, verifier TEXT, expires INTEGER);
+CREATE TABLE settings(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT, intro TEXT, notice TEXT);
+INSERT INTO settings VALUES(1,'麻薯电台','在夜色里，分享声音、故事和偶尔的心事。','电台已就位。挑一个喜欢的频道，慢慢听。');
+CREATE TABLE items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT REFERENCES users(id), anon INTEGER DEFAULT 0, status TEXT NOT NULL, category TEXT DEFAULT '', title TEXT, body TEXT, reply TEXT DEFAULT '', media TEXT, mime TEXT, duration REAL DEFAULT 0, cover TEXT DEFAULT '', created INTEGER NOT NULL, published INTEGER);
+CREATE INDEX item_list ON items(kind,status,created);
+CREATE TABLE limits(user TEXT, action TEXT, slot INTEGER, n INTEGER, PRIMARY KEY(user,action,slot));
+CREATE TABLE tickets(id TEXT PRIMARY KEY,user TEXT,item TEXT REFERENCES items(id) ON DELETE CASCADE,start INTEGER);
+CREATE TABLE plays(user TEXT,item TEXT REFERENCES items(id) ON DELETE CASCADE,at INTEGER);
+CREATE INDEX play_window ON plays(user,item,at);
+CREATE TABLE shows(id TEXT PRIMARY KEY,title TEXT,started INTEGER,ended INTEGER,peak INTEGER DEFAULT 0);
+CREATE UNIQUE INDEX one_live ON shows((1)) WHERE ended IS NULL;
+CREATE TABLE audience(show TEXT,user TEXT,last INTEGER,PRIMARY KEY(show,user));
+CREATE TABLE messages(id TEXT PRIMARY KEY,show TEXT,user TEXT,text TEXT,parent TEXT,pinned INTEGER DEFAULT 0,at INTEGER);

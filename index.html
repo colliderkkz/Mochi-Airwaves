@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#121222" />
+    <title>麻薯电台 · Mochi Airwaves</title>
+    <link rel="icon" href="/art/logo.svg" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/"
+          ><img src="/art/logo.svg" alt="" /><span
+            >Mochi Airwaves<small>麻 薯 电 台</small></span
+          ></a
+        >
+        <nav id="nav"></nav>
+        <div id="identity"></div>
+      </div>
+    </header>
+    <main id="app"></main>
+    <footer>
+      <span>✦　MOCHI AIRWAVES</span><span>一座小小的私人互联网电台　☾</span>
+    </footer>
+    <audio id="audio" preload="none"></audio>
+    <aside id="dock" hidden></aside>
+    <dialog id="dialog">
+      <button class="close" aria-label="关闭">×</button>
+      <div id="modal"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

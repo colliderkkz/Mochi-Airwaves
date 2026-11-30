@@ -1,0 +1,33 @@
+{
+  "name": "mochi-airwaves",
+  "version": "1.0.0",
+  "description": "麻薯电台 · 私人互联网电台",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "dev": "cf dev",
+    "build": "cf build",
+    "db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local --persist-to .local/state",
+    "deploy": "cf deploy",
+    "dev:test": "node scripts/test-env.mjs && cf dev --mode test",
+    "preview:admin": "node scripts/preview-account.mjs --host",
+    "preview:listener": "node scripts/preview-account.mjs"
+  },
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.7",
+    "@playwright/test": "^1.65.1",
+    "cf": "^1.0.0-rc.7",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.0",
+    "livekit-client": "^2.25.0",
+    "livekit-server-sdk": "^2.20.1",
+    "music-metadata": "^13.0.3"
+  },
+  "private": true,
+  "engines": {
+    "node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+  }
+}

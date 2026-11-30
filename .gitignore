@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.cloudflare/
+.local/
+.dev.vars*
+!.dev.vars.example
+.env*
+secrets.json
+playwright-report/
+test-results/
