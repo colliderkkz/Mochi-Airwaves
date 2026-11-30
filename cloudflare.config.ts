@@ -31,7 +31,7 @@ export default defineConfig(({ mode }) => ({
       ),
       DB: bindings.d1({
         name: "mochi-airwaves",
-        id: ["development", "test"].includes(mode)
+        id: ["development", "test", "studio"].includes(mode)
           ? "00000000-0000-4000-8000-000000000001"
           : process.env.MOCHI_D1_ID,
       }),

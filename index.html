@@ -2,9 +2,12 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#121222" />
-    <title>洋果子电波回收站 · Mochi Airwaves</title>
+    <title>Mochi Airwaves</title>
     <link rel="icon" href="/art/logo.svg" />
   </head>
   <body>
@@ -12,14 +15,14 @@
       <div class="bar">
         <a class="brand" href="/"
           ><img src="/art/logo.svg" alt="" /><span
-            >Mochi Airwaves<small>洋果子电波回收站</small></span
-          ></a
-        >
+            >Mochi Airwaves<small data-station-name></small></span
+        ></a>
         <nav id="nav"></nav>
         <div id="identity"></div>
       </div>
     </header>
-    <main id="app"></main>
+    <div id="connection" role="status" hidden></div>
+    <main id="app"><p role="status">正在调谐…</p></main>
     <footer>
       <span>✦　MOCHI AIRWAVES</span><span>一座小小的私人互联网电台　☾</span>
     </footer>

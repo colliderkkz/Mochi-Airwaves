@@ -10,7 +10,7 @@ async function route(r, e) {
     if (!["admin", "podcast", "live", "letters", "voice"].includes(api))
       return new Response("Not found", { status: 404 });
     const user = await viewer(r, e);
-    if (!user)
+    if (api === "admin" && !user)
       return new Response(null, {
         status: 302,
         headers: { Location: "/", "Cache-Control": "private, no-store" },
@@ -36,10 +36,11 @@ async function route(r, e) {
       user: u,
       loginReady: !!(e.X_CLIENT_ID && e.X_CLIENT_SECRET),
     });
-  if (!u) fail(401, "请先使用 X 账号登录");
-  if (area === "live") return live(r, e, u, op);
   if (area === "items" && r.method === "GET")
     return json(await list(e, op, false));
+  if (area === "live" && (u || (op === "count" && r.method === "GET")))
+    return live(r, e, u, op);
+  if (!u) fail(401, "请先使用 X 账号登录");
   if (area === "items" && r.method === "POST") return create(r, e, u, op);
   if (
     (area === "media" && ["GET", "HEAD"].includes(r.method)) ||

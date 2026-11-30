@@ -1,3 +1,4 @@
+import { receiver, meter } from "./equipment.js";
 import {
   $,
   actions,
@@ -17,7 +18,9 @@ let ws,
   retry,
   epoch = 0,
   reply = "",
-  clock;
+  clock,
+  countSequence = 0,
+  messageSequence = 0;
 export function leaveChat() {
   epoch++;
   clearTimeout(retry);
@@ -35,14 +38,16 @@ function markup(messages, history = false) {
       .map((m) => {
         const to = messages.find((x) => x.id === m.parent);
         return (
-          '<article class="entry">' +
+          '<article class="entry' +
+          (m.pinned ? " pinned" : "") +
+          '">' +
           (m.avatar
             ? '<img class="avatar" src="' + esc(m.avatar) + '" alt=""> '
             : "") +
           "<b>" +
           esc(m.name) +
           "</b> " +
-          (m.host ? "台主 " : "") +
+          (m.host ? '<span class="host-label">台主</span> ' : "") +
           "<small>" +
           date(m.at) +
           "</small><p>" +
@@ -71,17 +76,26 @@ function markup(messages, history = false) {
       .join("") || '<p class="hint">这里还没有留言。</p>'
   );
 }
-async function sync(key) {
-  const [m, n] = await Promise.all([
-    api("live/messages?show=" + key),
-    api("live/count?show=" + key),
+async function sync(key, countOnly = false) {
+  const version = epoch,
+    countRequest = ++countSequence;
+  const current = () => version === epoch && state.live?.id === key;
+  const count = api("live/count?show=" + key).then((n) => {
+    if (current() && countRequest === countSequence && $("#audience"))
+      $("#audience").textContent = n.count;
+  });
+  if (countOnly || !state.user || !$("#messages")) return count;
+  const messageRequest = ++messageSequence;
+  await Promise.all([
+    count,
+    api("live/messages?show=" + key).then((messages) => {
+      if (current() && messageRequest === messageSequence && $("#messages"))
+        $("#messages").innerHTML = markup(messages);
+    }),
   ]);
-  if (!$("#messages") || state.live?.id !== key) return;
-  $("#messages").innerHTML = markup(m);
-  $("#audience").textContent = n.count;
 }
 export function connectChat() {
-  if (path() !== "live" || !state.live) return;
+  if (!$("#audience") || !state.live) return;
   const key = state.live.id,
     version = epoch;
   const connect = () => {
@@ -92,14 +106,27 @@ export function connectChat() {
         "/api/live/socket?show=" +
         key,
     );
-    ws.onopen = () => sync(key).catch(() => {});
-    ws.onmessage = () =>
-      sync(key).catch(() => window.dispatchEvent(new Event("station-change")));
+    ws.onopen = () => {
+      if ($("#chatConnection")) $("#chatConnection").textContent = "";
+      sync(key).catch(() => {
+        if ($("#chatConnection"))
+          $("#chatConnection").textContent = "正在重新读取留言…";
+      });
+    };
+    ws.onmessage = (event) =>
+      sync(key, event.data === "audience").catch(() =>
+        window.dispatchEvent(new Event("station-change")),
+      );
     ws.onclose = () => {
-      if (version === epoch) retry = setTimeout(connect, 2000);
+      if (version === epoch) {
+        if ($("#chatConnection"))
+          $("#chatConnection").textContent = "留言连接中断，正在重连…";
+        retry = setTimeout(connect, 2000);
+      }
     };
   };
-  connect();
+  if (state.user) connect();
+  else sync(key, true).catch(() => {});
   let ticks = 0;
   clock = setInterval(() => {
     if ($("#elapsedLive"))
@@ -111,25 +138,34 @@ export function connectChat() {
 }
 export async function livePage() {
   const live = state.live,
-    history = await api("live/history");
+    history = state.user ? await api("live/history") : [];
   return (
     head("live") +
-    '<div class="cols"><section class="panel"><div class="scene" style="min-height:200px"><img class="receiver" style="width:54%;right:23%" src="/art/radio.svg" alt="像素收音机"></div><h2>' +
+    '<div class="cols"><section class="panel broadcast"><div class="scene live-scene">' +
+    receiver() +
+    '</div><div class="live-controls"><span class="status" data-indicator></span>' +
+    meter() +
+    "</div><h2>" +
     esc(live?.title || "电台正在休息") +
     "</h2>" +
     (live
       ? '<p>ON AIR · <span id="elapsedLive">' +
         time(Date.now() / 1000 - live.started) +
-        '</span> · <span id="audience">0</span> 位听众</p>' +
+        '</span> · <span id="audience">…</span> 位听众</p>' +
         button("▶ 收听 / 暂停", "listen")
       : "<p>台主开播后，可以在这里收听和留言。</p>") +
-    '</section><section class="panel"><h2>实时留言板</h2><div id="messages" class="chatlist">' +
-    (live ? "连接中…" : "未开播，留言暂时关闭。") +
-    "</div>" +
+    '</section><section class="panel correspondence"><h2>实时留言板</h2><small id="chatConnection" role="status"></small><div id="messages" class="chatlist">' +
     (live
+      ? state.user
+        ? "连接中…"
+        : "登录后可以收听直播、参与留言。"
+      : "未开播，留言暂时关闭。") +
+    "</div>" +
+    (live && state.user
       ? '<form class="form" data-form="chat"><small id="replyTo"></small><input maxlength="500" required name="text" placeholder="写一条留言…"><button>发送留言</button></form>'
       : "") +
-    "</section></div><h2>往期直播</h2>" +
+    "</section></div>" +
+    (history.some((x) => x.ended) ? "<h2>往期直播</h2>" : "") +
     history
       .filter((x) => x.ended)
       .map((x) => button(x.title + " · " + date(x.started), "history", x.id))
@@ -144,7 +180,7 @@ actions.history = async (key) =>
   );
 actions.replyChat = (id) => {
   reply = id;
-  $("#replyTo").textContent = "正在回复指定留言";
+  $("#replyTo").textContent = "回复已选留言";
   $("[name=text]").focus();
 };
 forms.chat = async (f) => {

@@ -10,7 +10,8 @@
     "deploy": "cf deploy",
     "dev:test": "node scripts/test-env.mjs && cf dev --mode test",
     "preview:admin": "node scripts/preview-account.mjs --host",
-    "preview:listener": "node scripts/preview-account.mjs"
+    "preview:listener": "node scripts/preview-account.mjs",
+    "dev:studio": "node scripts/test-env.mjs --studio && cf dev --mode studio"
   },
   "license": "ISC",
   "type": "module",

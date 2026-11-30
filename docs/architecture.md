@@ -26,4 +26,4 @@ Workers 提供同源 API。D1 保存 users、sessions、oauth、settings、items
 
 ## 维护与迭代
 
-前台按 ui、app、player、record、chat、admin 分工。后端入口在 worker，认证、内容访问和直播分别在 auth、items、live。数据库变更应追加迁移，并先在独立测试状态目录运行。上线后可优先完善移动 Safari 真机录音验收、长列表分页和旧限流记录的定期清理。
+前台按 ui、app、player、equipment、record、chat、admin 分工。equipment 绘制设备面板，player 根据常驻 audio 元素与 LiveKit 连接事件驱动收音机和唱片机。直播间与后台共用 WebSocket 人数更新，定期重新读取过期的听众心跳。访客只能查询公开节目资料、已采纳投稿与当前人数；受保护的音频、聊天、投稿及管理操作保留服务端授权。后端入口在 worker，认证、内容访问和直播分别在 auth、items、live。数据库变更应追加迁移，并先在独立测试状态目录运行。上线后可优先完善移动 Safari 真机录音验收、长列表分页和旧限流记录的定期清理。

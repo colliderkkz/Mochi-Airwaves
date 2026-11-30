@@ -99,6 +99,8 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
   await guest.locator(".receiver").waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
   await guest.locator(".card").first().click();
+  await guest.waitForURL("**/podcast");
+  await guest.locator("#identity button").click();
   await guest.locator("dialog[open]").waitFor();
   await guest.locator(".close").click();
   await guest.setViewportSize({ width: 375, height: 812 });
@@ -109,13 +111,7 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
     ),
     true,
   );
-  for (const path of [
-    "items/voice",
-    "items/podcast",
-    "admin/stats",
-    "live/messages",
-    "media/missing",
-  ])
+  for (const path of ["admin/stats", "live/messages", "media/missing"])
     assert.equal((await request(path)).status, 401);
   assert.equal((await request("admin/stats", "listener")).status, 403);
   assert.equal(
@@ -148,6 +144,10 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
     }),
   );
   const x = (await list()).find((x) => x.id === letter);
+  assert.deepEqual(
+    (await ok(request("items/letters"))).find((i) => i.id === letter),
+    x,
+  );
   assert.equal(x.author, "匿名");
   assert.equal(x.reply, "已读");
   assert.ok(!("owner" in x || "handle" in x || "avatar" in x));
@@ -178,7 +178,9 @@ test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计�
   assert.equal(res.status, 206);
   assert.equal((await res.arrayBuffer()).byteLength, 8);
   await listener.reload();
-  await listener.locator('[data-value="' + voice + '"]').click();
+  await listener
+    .locator('[data-action=track][data-value="' + voice + '"]')
+    .click();
   await listener.waitForFunction(
     () => document.querySelector("audio").currentTime > 0.1,
   );
@@ -263,7 +265,13 @@ test("真实本地 WebRTC 开播、收听、留言同步、断线重连与结束
   });
   await listener.goto(origin + "/live");
   assert.equal((await ok(request("live/count", "host"))).count, 0);
-  await listener.getByText("▶ 收听 / 暂停").click();
+  const control = await host.context().newPage();
+  await control.goto(origin + "/admin");
+  await control.locator("[data-action=adminTab][data-value=live]").click();
+  await control.waitForFunction(
+    () => document.querySelector("#audience")?.textContent === "0",
+  );
+  await listener.locator("[data-action=listen]").click();
   await listener.waitForFunction(
     () =>
       document.querySelector("audio").srcObject?.getAudioTracks().length > 0 &&
@@ -274,6 +282,19 @@ test("真实本地 WebRTC 开播、收听、留言同步、断线重连与结束
     {},
     { timeout: 18000 },
   );
+  await control.waitForFunction(
+    () => document.querySelector("#audience")?.textContent === "1",
+  );
+  await listener.locator("[data-action=listen]").click();
+  await control.waitForFunction(
+    () => document.querySelector("#audience")?.textContent === "0",
+  );
+  assert.equal(await listener.locator("body.playing").count(), 0);
+  await listener.locator("[data-action=listen]").click();
+  await control.waitForFunction(
+    () => document.querySelector("#audience")?.textContent === "1",
+  );
+  await control.close();
   await listener.locator("[name=text]").fill("晚安 " + uid);
   await listener.getByText("发送留言").click();
   await host
@@ -336,7 +357,129 @@ test("真实本地 WebRTC 开播、收听、留言同步、断线重连与结束
     (await ok(request("live/messages?show=" + show, "listener"))).length >= 2,
   );
 });
+test("台名设置同步到页签、导航、首页和打开的访客登录框", async () => {
+  const original = (await ok(request("station"))).settings;
+  try {
+    await guest.goto(origin);
+    await guest.locator("#identity button").click();
+    await host.goto(origin + "/admin");
+    await host.locator("[data-value=settings]").click();
+    await host.locator("[name=name]").fill("夜航试音室");
+    await host.getByText("保存设置").click();
+    await guest.waitForFunction(
+      () =>
+        document.title.startsWith("夜航试音室") &&
+        document.querySelector("dialog h2")?.textContent.includes("夜航试音室"),
+      null,
+      { timeout: 18000 },
+    );
+    assert.equal(
+      await guest.locator(".brand small").textContent(),
+      "夜航试音室",
+    );
+    assert.equal(await guest.locator(".scene h1").textContent(), "夜航试音室");
+  } finally {
+    await ok(request("admin/settings", "host", original));
+    await guest.locator(".close").click();
+  }
+});
+test("访客浏览采纳内容，私有音频与互动保持登录权限", async () => {
+  await ok(request("admin/items/" + voice, "host", { status: "accepted" }));
+  try {
+    assert.ok((await ok(request("items/voice"))).some((x) => x.id === voice));
+    await guest.goto(origin + "/voice");
+    await guest
+      .locator("[data-action=track][data-value='" + voice + "']")
+      .click();
+    await guest.locator("dialog[open]").waitFor();
+    for (const path of ["media/" + voice, "admin/stats"])
+      assert.equal((await request(path)).status, 401);
+    assert.equal(
+      (await request("items/letters", null, form({ body: "未登录" }))).status,
+      401,
+    );
+  } finally {
+    await ok(request("admin/items/" + voice, "host", { status: "withdrawn" }));
+  }
+  assert.ok(!(await ok(request("items/voice"))).some((x) => x.id === voice));
+});
+test("唱片控制、跨页恢复与网络重连", async () => {
+  await ok(request("admin/items/" + voice, "host", { status: "accepted" }));
+  try {
+    await listener.goto(origin + "/voice");
+    await listener
+      .locator("[data-action=track][data-value='" + voice + "']")
+      .click();
+    await listener.locator(".phono-machine.spinning").waitFor();
+    await listener.locator("[data-action=disc]").click();
+    assert.equal(await listener.locator(".spinning").count(), 0);
+    await listener.locator("nav a[href='/podcast']").click();
+    await listener.locator("#dock [data-action=toggle]").click();
+    await listener.locator("nav a[href='/voice']").click();
+    await listener.locator(".phono-machine.spinning").waitFor();
+    await listener.locator("#dock [data-action=closePlayer]").click();
+    await listener.context().setOffline(true);
+    await listener.locator("#connection").waitFor();
+    await listener.locator("nav a[href='/letters']").click();
+    await listener.locator("[data-action=retry]").waitFor();
+    await listener.context().setOffline(false);
+    await listener.locator("[data-action=compose]").waitFor();
+  } finally {
+    await listener.context().setOffline(false);
+    await ok(request("admin/items/" + voice, "host", { status: "withdrawn" }));
+  }
+});
+test("快速切换音频时迟到的播放凭证不会抢回播放器", async () => {
+  const source = await (await request("media/" + voice, "host")).blob();
+  const { id } = await ok(
+    request(
+      "items/podcast",
+      "host",
+      form({
+        title: "切换测试",
+        body: "",
+        audio: new File([source], "clip.wav", { type: "audio/wav" }),
+      }),
+    ),
+  );
+  try {
+    await ok(request("admin/items/" + id, "host", { status: "accepted" }));
+    await ok(request("admin/items/" + voice, "host", { status: "accepted" }));
+    let release, intercepted;
+    const gate = new Promise((r) => (release = r)),
+      pending = new Promise((r) => (intercepted = r));
+    await listener.route("**/api/begin/" + id, async (route) => {
+      const response = await route.fetch();
+      intercepted();
+      await gate;
+      await route.fulfill({ response });
+    });
+    await listener.goto(origin + "/podcast");
+    await listener
+      .locator('[data-action=track][data-value="' + id + '"]')
+      .click();
+    await pending;
+    await listener.locator('nav a[href="/voice"]').click();
+    await listener
+      .locator('[data-action=track][data-value="' + voice + '"]')
+      .click();
+    await listener.locator(".spinning").waitFor();
+    const returned = listener.waitForResponse((r) =>
+      r.url().endsWith("/begin/" + id),
+    );
+    release();
+    await returned;
+    assert.ok(
+      (await listener.locator("audio").getAttribute("src")).includes(voice),
+    );
+    assert.equal(await listener.locator(".spinning").count(), 1);
+    await listener.unroute("**/api/begin/" + id);
+  } finally {
+    await ok(request("admin/items/" + id, "host", { remove: true }));
+    await ok(request("admin/items/" + voice, "host", { status: "withdrawn" }));
+  }
+});
 test("会话退出生效", async () => {
   await ok(request("auth/logout", "listener", {}));
-  assert.equal((await request("items/letters", "listener")).status, 401);
+  assert.equal((await request("live/messages", "listener")).status, 401);
 });

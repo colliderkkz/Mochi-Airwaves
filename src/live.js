@@ -48,10 +48,10 @@ export class Studio extends DurableObject {
     this.ctx.acceptWebSocket(server);
     return new Response(null, { status: 101, webSocket: client });
   }
-  notify() {
+  notify(message = "refresh") {
     for (const socket of this.ctx.getWebSockets()) {
       try {
-        socket.send("refresh");
+        socket.send(message);
       } catch {
         socket.close();
       }
@@ -132,7 +132,7 @@ export async function live(r, e, u, op) {
     return json(
       await rows(
         e,
-        `SELECT m.*,u.name,u.avatar,(m.user=?) host FROM messages m JOIN users u ON u.id=m.user WHERE show=? ORDER BY pinned DESC, at,id`,
+        `SELECT m.*,u.name,u.avatar,(m.user=?) host FROM messages m JOIN users u ON u.id=m.user WHERE show=? ORDER BY pinned DESC, m.at,m.rowid`,
         e.ADMIN_X_ID || "",
         key,
       ),
@@ -182,6 +182,7 @@ export async function live(r, e, u, op) {
         key,
         u.id,
       ).run();
+    await studio.notify("audience");
     return json({ ok: true });
   }
   if (op === "end") {
