@@ -15,7 +15,7 @@ export const channels = {
 };
 export const state = {
   settings: {
-    name: "麻薯电台",
+    name: "洋果子电波回收站",
     intro: "在夜色里，分享声音、故事和偶尔的心事。",
     notice: "",
   },
@@ -54,7 +54,7 @@ export function modal(html) {
 }
 export function login() {
   modal(
-    '<img class="dlg-art" src="/art/logo.svg" alt=""><h2>登录麻薯电台</h2><p>使用 X 账号收听节目、参与直播和投递来信。</p>' +
+    '<img class="dlg-art" src="/art/logo.svg" alt=""><h2>登录洋果子电波回收站</h2><p>使用 X 账号收听节目、参与直播和投递来信。</p>' +
       (state.loginReady
         ? '<a class="button primary" href="/api/auth/login">使用 𝕏 登录</a>'
         : '<p class="hint">电台主尚未配置 X 登录。配置完成后即可进入频道。</p>'),

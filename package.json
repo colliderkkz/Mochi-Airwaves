@@ -1,7 +1,7 @@
 {
   "name": "mochi-airwaves",
   "version": "1.0.0",
-  "description": "麻薯电台 · 私人互联网电台",
+  "description": "洋果子电波回收站 · 私人互联网电台",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "dev": "cf dev",
