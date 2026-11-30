@@ -50,12 +50,19 @@ export async function admin() {
         liveListeners: "直播累计听众",
         peak: "直播最高同时在线",
       };
-    content = Object.entries(stats)
-      .map(
-        ([k, v]) =>
-          '<span class="chip">' + labels[k] + "　<b>" + v + "</b></span>",
-      )
-      .join("");
+    content =
+      '<div class="readout-grid">' +
+      Object.entries(stats)
+        .map(
+          ([k, v]) =>
+            '<div class="readout"><small>' +
+            labels[k] +
+            "</small><b>" +
+            v +
+            "</b></div>",
+        )
+        .join("") +
+      "</div>";
   }
   if (["podcast", "voice", "letters"].includes(tab)) {
     items = await api("admin/items/" + tab);
@@ -112,9 +119,9 @@ export async function admin() {
     content = state.live
       ? "<h3>" +
         esc(state.live.title) +
-        "</h3><p>正在直播 · " +
+        "</h3><p>正在直播 · <b id=audience>" +
         (await api("live/count")).count +
-        " 位听众</p>" +
+        "</b> 位听众</p>" +
         button("结束直播", "endShow") +
         ' <a class="button" href="/live">打开实时留言管理</a>'
       : '<form class="form" data-form="broadcast">' +
@@ -123,6 +130,7 @@ export async function admin() {
     content +=
       "<h3>历史直播</h3>" +
       (await api("live/history"))
+        .filter((x) => x.ended)
         .map((x) => button(x.title + " · 峰值 " + x.peak, "history", x.id))
         .join(" ");
   }

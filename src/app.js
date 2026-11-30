@@ -1,4 +1,6 @@
 import "./style.css";
+import "./studio.css";
+import { homeReceiver, turntable } from "./equipment.js";
 import {
   $,
   actions,
@@ -28,6 +30,12 @@ let filter = "全部",
   recorded,
   routeVersion = 0;
 function shell() {
+  document.title = [state.settings.name, "Mochi Airwaves"]
+    .filter(Boolean)
+    .join(" · ");
+  document
+    .querySelectorAll("[data-station-name]")
+    .forEach((n) => (n.textContent = state.settings.name));
   $("#nav").innerHTML = Object.entries({
     home: "收音机",
     ...Object.fromEntries(Object.entries(channels).map(([k, c]) => [k, c[0]])),
@@ -49,28 +57,31 @@ function shell() {
 }
 function homepage() {
   const s = state.settings;
-  return `<section class="frame"><div class="cap"><span><i></i>MOCHI_FM.EXE</span><span class="window" aria-hidden="true">─　□</span></div><div class="scene"><div class="scene-copy"><span class="freq">FM 87.5 MHz</span><h1>Mochi<br>Airwaves</h1><h2>${esc(s.name)}</h2><p>${esc(s.intro)}</p></div><img class="receiver" src="/art/radio.svg" alt="夜色中的粉色像素收音机"></div><div class="console"><button class="play" data-action="toggle" aria-label="播放或暂停">▶</button><div class="now"><span class="tiny">NOW PLAYING</span><strong data-now></strong></div><div class="meter" aria-hidden="true">${Array.from({ length: 66 }, (_, i) => '<i style="height:' + Math.round(3 + Math.abs(Math.sin(i * 2.1) * Math.cos(i * 0.13)) * 18) + 'px"></i>').join("")}</div><span class="status">${state.live ? "ON AIR" : "STANDBY"}</span><label class="vol"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor"/><path d="M14 6q4 4 0 8" fill="none" stroke="currentColor" stroke-width="2"/></svg><input aria-label="音量" data-volume type="range" min="0" max="1" step=".01" value="${$("#audio").volume}"></label></div></section><div class="section-head"><h2>电台频道</h2><span class="eng">STATION CHANNELS</span></div><section class="channels">${Object.entries(
-    channels,
-  )
-    .map(
-      ([k, c]) =>
-        '<a class="card" style="--accent:' +
-        c[3] +
-        '" href="/' +
-        k +
-        '">' +
-        art(k) +
-        '<span class="arrow">↗</span><h3>' +
-        c[0] +
-        '</h3><span class="eng">' +
-        c[1] +
-        "</span><p>" +
-        c[2] +
-        "</p></a>",
+  return (
+    homeReceiver() +
+    `<div class="section-head"><h2>电台频道</h2><span class="eng">STATION CHANNELS</span></div><section class="channels">${Object.entries(
+      channels,
     )
-    .join(
-      "",
-    )}</section>${s.notice ? '<aside class="notice"><b>✧　电台公告</b><span>' + esc(s.notice) + "</span></aside>" : ""}`;
+      .map(
+        ([k, c]) =>
+          '<a class="card" style="--accent:' +
+          c[3] +
+          '" href="/' +
+          k +
+          '">' +
+          art(k) +
+          '<span class="arrow">↗</span><h3>' +
+          c[0] +
+          '</h3><span class="eng">' +
+          c[1] +
+          "</span><p>" +
+          c[2] +
+          "</p></a>",
+      )
+      .join(
+        "",
+      )}</section>${s.notice ? '<aside class="notice"><b>✧　电台公告</b><span>' + esc(s.notice) + "</span></aside>" : ""}`
+  );
 }
 async function collection(k) {
   const data = await api("items/" + k);
@@ -80,6 +91,7 @@ async function collection(k) {
   );
   return (
     head(k) +
+    (k === "voice" ? turntable(data[0]) : "") +
     '<div class="actions tabs">' +
     (k === "letters"
       ? ["全部", "碎碎念", "答疑解惑"]
@@ -110,15 +122,14 @@ async function render() {
     k = path();
   leaveChat();
   shell();
+  document.body.dataset.page = k;
+  $("#app").setAttribute("aria-busy", "true");
+  if ($("#app").dataset.page !== k)
+    $("#app").innerHTML = '<p class="panel" role="status">正在调谐…</p>';
+  $("#app").dataset.page = k;
   try {
     let html;
     if (k === "home") html = homepage();
-    else if (!state.user)
-      html =
-        (channels[k] ? head(k) : "") +
-        '<section class="panel"><h2>登录后进入电台</h2><p>使用 X 账号收听和投稿。</p>' +
-        button("𝕏 登录", "login", "", "primary") +
-        "</section>";
     else if (k === "admin") html = await admin();
     else if (k === "live") html = await livePage();
     else if (channels[k]) html = await collection(k);
@@ -126,15 +137,22 @@ async function render() {
     if (version === routeVersion) {
       $("#app").innerHTML = html;
       signal();
-      if (k === "live" && state.user) connectChat();
+      if ($("#audience")) connectChat();
     }
   } catch (err) {
     if (version === routeVersion)
-      $("#app").innerHTML = '<div class="panel">' + esc(err.message) + "</div>";
+      $("#app").innerHTML =
+        '<div class="panel">' +
+        esc(err.message) +
+        "　" +
+        button("重新连接", "retry") +
+        "</div>";
+  } finally {
+    if (version === routeVersion) $("#app").removeAttribute("aria-busy");
   }
 }
+actions.retry = () => refresh(true);
 actions.openChannel = (k) => {
-  if (!state.user) return login();
   go("/" + k);
 };
 actions.login = login;
@@ -162,6 +180,7 @@ actions.filter = (k) => {
   render();
 };
 actions.compose = (k) => {
+  if (!state.user) return login();
   recorded = null;
   modal(
     "<h2>" +
@@ -180,19 +199,37 @@ actions.compose = (k) => {
 };
 actions.record = async () => {
   const b = $("[data-action=record]");
-  const on = await record(
-    (file) => {
-      recorded = file;
-      if ($("#recStatus")) {
-        $("#recStatus").textContent = "录制完成，可试听或重录";
-        $("[name=audio]").value = "";
-        b.textContent = "重新录制";
-      }
-    },
-    (e) => toast(e.message),
-  );
-  b.textContent = on ? "停止录制" : "麦克风录制";
-  $("#recStatus").textContent = on ? "正在录音…" : "正在处理声音…";
+  const form = b.form;
+  const controls = [
+    form.querySelector("[name=audio]"),
+    form.querySelector("[data-action=preview]"),
+    form.querySelector("button.primary"),
+  ];
+  const busy = (value) => controls.forEach((n) => (n.disabled = value));
+  busy(true);
+  try {
+    const on = await record(
+      (file) => {
+        busy(false);
+        recorded = file;
+        if ($("#recStatus")) {
+          $("#recStatus").textContent = "录制完成，可试听或重录";
+          $("[name=audio]").value = "";
+          b.textContent = "重新录制";
+        }
+      },
+      (e) => {
+        busy(false);
+        toast(e.message);
+      },
+    );
+    if (on === null || !b.isConnected) return;
+    b.textContent = on ? "停止录制" : "麦克风录制";
+    $("#recStatus").textContent = on ? "正在录音…" : "正在处理声音…";
+  } catch (err) {
+    busy(false);
+    throw err;
+  }
 };
 actions.preview = async () => {
   const file = recorded || $("[name=audio]").files[0];
@@ -204,7 +241,7 @@ forms.submitItem = async (f) => {
   if (recorded) data.set("audio", recorded);
   await api("items/" + f.dataset.kind, data);
   $("#dialog").close();
-  toast("已投递，等待台主审核");
+  toast("你的电波已被接收，正在等待台主审核。");
 };
 document.addEventListener("change", (e) => {
   if (e.target.matches("input[name=audio]")) {
@@ -229,7 +266,7 @@ document.addEventListener("click", async (e) => {
   ) {
     e.preventDefault();
     $("#dialog").close();
-    if (a.pathname !== "/" && !state.user) return login();
+
     go(a.pathname);
     return;
   }
@@ -263,22 +300,40 @@ window.addEventListener("popstate", render);
 async function refresh(force = false) {
   try {
     const data = await api("station"),
-      changed = JSON.stringify(data) !== JSON.stringify(state);
+      changed =
+        data.live?.id !== state.live?.id ||
+        JSON.stringify(data.user) !== JSON.stringify(state.user) ||
+        data.loginReady !== state.loginReady ||
+        (path() === "home" &&
+          JSON.stringify(data.settings) !== JSON.stringify(state.settings));
+    const renamed = data.settings.name !== state.settings.name;
     Object.assign(state, data);
+    if (renamed) shell();
     if ((!data.live && player.live) || (!data.user && player.title))
       await stop();
     if ((!data.live || !data.user) && player.host) {
       await player.host.disconnect();
       player.host = null;
     }
-    if (changed || force) await render();
+    const recovered =
+      !$("#connection").hidden &&
+      !!document.querySelector("[data-action=retry]");
+    $("#connection").hidden = true;
+    if (changed || force || recovered) await render();
   } catch (e) {
+    offline();
     if (force) {
       await render();
       toast(e.message);
     }
   }
 }
+function offline() {
+  $("#connection").hidden = false;
+  $("#connection").textContent = "连接中断，网络恢复后将重新连接。";
+}
+window.addEventListener("offline", offline);
+window.addEventListener("online", () => refresh());
 window.addEventListener("station-change", () => refresh());
 await refresh(true);
 setInterval(() => refresh(), 10000);

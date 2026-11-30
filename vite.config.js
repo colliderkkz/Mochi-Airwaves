@@ -4,13 +4,15 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     cloudflare({
       persistState: {
-        path: mode === "test" ? ".local/test-state" : ".local/state",
+        path: ["studio", "test"].includes(mode)
+          ? `.local/${mode}-state`
+          : ".local/state",
       },
     }),
   ],
   server: {
     host: "127.0.0.1",
-    port: mode === "test" ? 5179 : 5173,
+    port: mode === "test" ? 5179 : mode === "studio" ? 5180 : 5173,
     strictPort: true,
   },
 }));

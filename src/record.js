@@ -1,5 +1,8 @@
-let stream, recorder;
+let stream,
+  recorder,
+  generation = 0;
 export function cancelRecording() {
+  generation++;
   if (recorder?.state === "recording") {
     recorder.onstop = null;
     recorder.stop();
@@ -12,7 +15,13 @@ export async function record(done, error) {
     recorder.stop();
     return false;
   }
-  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const version = ++generation;
+  const acquired = await navigator.mediaDevices.getUserMedia({ audio: true });
+  if (version !== generation) {
+    acquired.getTracks().forEach((t) => t.stop());
+    return null;
+  }
+  stream = acquired;
   try {
     recorder = new MediaRecorder(stream);
   } catch (err) {
@@ -55,7 +64,8 @@ export async function record(done, error) {
       samples.forEach((s, i) =>
         view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true),
       );
-      done(new File([bytes], "voice.wav", { type: "audio/wav" }));
+      if (version === generation)
+        done(new File([bytes], "voice.wav", { type: "audio/wav" }));
     } catch (e) {
       error(e);
     } finally {
