@@ -30,7 +30,7 @@ X 应用的回调地址须与访问域名一致，路径为 `/api/auth/callback`
 
 运行 `npm run dev:studio` 打开独立的[本地试听站](http://127.0.0.1:5180/)。另开终端执行 `npm run preview:listener` 或 `npm run preview:admin`，以听众或台主身份查看。试听站、回归测试和日常开发分别使用独立的数据目录。直播还需启动本地 LiveKit，步骤见测试记录。
 
-[桌面与手机视口截图](docs/screenshots/README.md)覆盖收音机、播客、直播、文字投递、唱片机和管理室。同一台播放器负责各频道的音频，切换频道后可继续控制播放。此轮设计保存在 `feature/midnight-receiver` 分支，V1 基线为 `af938c2`。
+[桌面与手机视口截图](docs/screenshots/README.md)覆盖收音机、播客、直播、文字投递、唱片机、管理室和空状态。第二轮视觉设计在 `design/night-receiver-v2` 分支，像素素材由 `scripts/draw-art.mjs` 生成。
 
 ## 部署
 

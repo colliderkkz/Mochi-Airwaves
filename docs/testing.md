@@ -42,6 +42,28 @@
 
 运行试听站与本地 LiveKit 后，执行 `node scripts/capture-studio.mjs` 可重建[截图](screenshots/README.md)。脚本仅连接 5180 的试听站，会加入试听样带与来信，开启并结束一场测试直播，保留历史记录。独立的 5179 回归站继续用于 `npm test`。
 
+## 第二轮视觉设计
+
+2026-12-01 在 `design/night-receiver-v2` 分支完成，基于 `main`（`eb5adb6`）。界面与素材全部重做，接口、数据库和权限没有改动。
+
+- 像素素材由 `node scripts/draw-art.mjs` 生成到 `public/art`，共用一套色板和像素颗粒。修改素材后重新运行脚本。
+- 回归测试只更新了随结构变化的选择器（频道入口、站名位置、置顶留言和唱片机类名），断言内容不变，**11/11 通过**。`npm run build` 通过。
+- `node scripts/capture-studio.mjs` 增加了投递动画与三个空状态，重建了全部截图。
+
+### 在 Intel Mac 上运行本地 LiveKit
+
+LiveKit 官方发行版没有 macOS 可执行文件，Homebrew 也只提供 Apple Silicon 版本。可以在被 Git 忽略的 `.local/tools` 中自行编译：
+
+```sh
+mkdir -p .local/tools && cd .local/tools
+curl -sLO https://go.dev/dl/$(curl -s 'https://go.dev/VERSION?m=text' | head -1).darwin-amd64.tar.gz && tar xzf go*.tar.gz
+git clone --depth 1 --branch v1.13.11 https://github.com/livekit/livekit lk-src
+cd lk-src && ../go/bin/go build -o ../livekit-server ./cmd/server && cd ../../..
+.local/tools/livekit-server --dev --bind 127.0.0.1 --node-ip 127.0.0.1
+```
+
+Apple Silicon 可以直接 `brew install livekit`。
+
 ## 上线前待验证
 
 尚未使用真实 X 应用和账号完成授权，尚未部署到远端 Cloudflare 或连接正式 LiveKit 项目。正式域名、OAuth 回调白名单、远端 R2 访问、LiveKit 签名 webhook 投递和跨公网 WebRTC/TURN 需要在部署后实测。桌面与移动视口均在 Chromium 检查，手机系统麦克风权限、锁屏和蓝牙音频仍需 iOS/Android 真机验收。

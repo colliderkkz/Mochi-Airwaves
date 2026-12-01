@@ -642,7 +642,7 @@ body:has(#dock:not([hidden])) .foot {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   gap: 64px;
-  max-width: 1152px;
+  max-width: calc(var(--px) * 384);
   margin: 40px auto 0;
 }
 .scene-copy h1 {
@@ -1182,7 +1182,6 @@ body:has(#dock:not([hidden])) .foot {
 .board {
   display: flex;
   flex-direction: column;
-  min-height: 240px;
   background: var(--panel);
   clip-path: var(--notch);
 }
@@ -1294,18 +1293,8 @@ body:has(#dock:not([hidden])) .board.open {
   font-size: 13px;
 }
 .tools {
-  margin: 2px 0 0 -6px;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.msg:hover .tools,
-.msg:focus-within .tools {
-  opacity: 1;
-}
-@media (hover: none) {
-  .tools {
-    opacity: 1;
-  }
+  margin: 0 0 0 -6px;
+  line-height: 1.6;
 }
 .composer {
   display: grid;
@@ -2314,7 +2303,6 @@ body:has(#dock:not([hidden])) #toast {
   }
   .board {
     margin: 0 -16px;
-    min-height: 0;
     clip-path: none;
   }
   .board.open {

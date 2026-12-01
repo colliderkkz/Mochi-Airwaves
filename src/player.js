@@ -184,7 +184,7 @@ function dock() {
     esc(player.title) +
     "</b></div>" +
     (player.live
-      ? '<p class="seek live-tag">实时收听，没有进度条</p>'
+      ? '<p class="seek live-tag">直播实时收听中</p>'
       : '<div class="seek"><span id="elapsed">0:00</span><input id="seek" aria-label="播放进度" type="range" step=".1" value="0"><span id="duration">0:00</span></div>') +
     '<label class="vol" title="音量">' +
     icon("vol") +

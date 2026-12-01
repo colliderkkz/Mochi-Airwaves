@@ -198,6 +198,20 @@ function room() {
     cv = new Canvas(W, H);
   cv.rect(0, 0, W, H, C.wall1);
   for (let x = 6; x < W; x += 12) cv.dither(x, 0, 1, dy, C.wall1, C.wall2);
+  // a small framed sea picture on the left wall
+  cv.rect(8, 38, 26, 22, C.frame0);
+  cv.rect(9, 39, 24, 20, C.p1);
+  const pic = new Canvas(20, 16);
+  sky(pic, 0, 0, 20, 16, { moon: false, stars: 0.3 });
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 20; x++) cv.px(11 + x, 41 + y, y > 10 ? (x + y) % 3 ? C.blue0 : C.blue1 : pic.get(x, y));
+  cv.disc(25, 45, 2, C.moon1);
+  cv.rect(20, 36, 2, 2, C.m2);
+  // a paper calendar on the right wall
+  cv.rect(352, 34, 22, 28, C.p1);
+  cv.rect(353, 35, 20, 26, C.p3);
+  cv.rect(353, 35, 20, 6, C.r3);
+  cv.rect(362, 32, 2, 4, C.m2);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) cv.px(355 + c * 4, 44 + r * 4, r === 2 && c === 3 ? C.red : C.p0);
   // window
   const wx = 72,
     wy = 14,
