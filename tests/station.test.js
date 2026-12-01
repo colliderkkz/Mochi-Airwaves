@@ -98,7 +98,7 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
   await guest.goto(origin);
   await guest.locator(".receiver").waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
-  await guest.locator(".card").first().click();
+  await guest.locator(".channel").first().click();
   await guest.waitForURL("**/podcast");
   await guest.locator("#identity button").click();
   await guest.locator("dialog[open]").waitFor();
@@ -156,7 +156,7 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
 });
 test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计数", async () => {
   await listener.goto(origin + "/voice");
-  await listener.getByText("＋ 投递声音").click();
+  await listener.getByText("投递一段声音").click();
   await listener.getByText("麦克风录制").click();
   await listener.getByText("停止录制").waitFor();
   await new Promise((r) => setTimeout(r, 4000));
@@ -303,8 +303,8 @@ test("真实本地 WebRTC 开播、收听、留言同步、断线重连与结束
     .waitFor();
   await host.locator("#messages").getByText("置顶", { exact: true }).click();
   await listener
-    .locator("#messages")
-    .getByText("📌 晚安 " + uid)
+    .locator("#messages .pinned")
+    .getByText("晚安 " + uid)
     .waitFor();
   await listener.evaluate(() => window.testSockets.at(-1).close());
   await listener.waitForFunction(
@@ -374,10 +374,10 @@ test("台名设置同步到页签、导航、首页和打开的访客登录框",
       { timeout: 18000 },
     );
     assert.equal(
-      await guest.locator(".brand small").textContent(),
+      await guest.locator(".brand b").textContent(),
       "夜航试音室",
     );
-    assert.equal(await guest.locator(".scene h1").textContent(), "夜航试音室");
+    assert.equal(await guest.locator(".scene-copy h1").textContent(), "夜航试音室");
   } finally {
     await ok(request("admin/settings", "host", original));
     await guest.locator(".close").click();
@@ -410,13 +410,13 @@ test("唱片控制、跨页恢复与网络重连", async () => {
     await listener
       .locator("[data-action=track][data-value='" + voice + "']")
       .click();
-    await listener.locator(".phono-machine.spinning").waitFor();
+    await listener.locator(".phono.spinning").waitFor();
     await listener.locator("[data-action=disc]").click();
     assert.equal(await listener.locator(".spinning").count(), 0);
     await listener.locator("nav a[href='/podcast']").click();
     await listener.locator("#dock [data-action=toggle]").click();
     await listener.locator("nav a[href='/voice']").click();
-    await listener.locator(".phono-machine.spinning").waitFor();
+    await listener.locator(".phono.spinning").waitFor();
     await listener.locator("#dock [data-action=closePlayer]").click();
     await listener.context().setOffline(true);
     await listener.locator("#connection").waitFor();

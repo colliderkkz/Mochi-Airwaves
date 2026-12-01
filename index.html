@@ -4,32 +4,34 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#121222" />
+    <meta name="theme-color" content="#121027" />
+    <meta name="description" content="回收散落在夜色里的微弱电波。" />
     <title>Mochi Airwaves</title>
     <link rel="icon" href="/art/logo.svg" />
   </head>
   <body>
-    <header>
-      <div class="bar">
-        <a class="brand" href="/"
-          ><img src="/art/logo.svg" alt="" /><span
-            >Mochi Airwaves<small data-station-name></small></span
-        ></a>
-        <nav id="nav"></nav>
-        <div id="identity"></div>
-      </div>
+    <header class="top">
+      <a class="brand" href="/" aria-label="回到收音机"
+        ><img src="/art/logo.svg" alt="" /><span
+          ><b data-station-name></b><small>Mochi Airwaves</small></span
+        ></a
+      >
+      <nav id="nav" aria-label="频道"></nav>
+      <div id="identity"></div>
     </header>
     <div id="connection" role="status" hidden></div>
-    <main id="app"><p role="status">正在调谐…</p></main>
-    <footer>
-      <span>✦　MOCHI AIRWAVES</span><span>一座小小的私人互联网电台　☾</span>
+    <main id="app"><p class="tuning" role="status">正在调谐…</p></main>
+    <footer class="foot">
+      <span data-station-name></span><span>回收散落在夜色里的微弱电波。</span>
     </footer>
     <audio id="audio" preload="none"></audio>
-    <aside id="dock" hidden></aside>
+    <aside id="dock" aria-label="播放器" hidden></aside>
     <dialog id="dialog">
-      <button class="close" aria-label="关闭">×</button>
+      <button class="close" aria-label="关闭">
+        <svg class="i"><use href="/art/icons.svg#close" /></svg>
+      </button>
       <div id="modal"></div>
     </dialog>
     <div id="toast" role="status"></div>

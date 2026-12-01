@@ -2,8 +2,9 @@ import {
   $,
   actions,
   api,
-  button,
+  channels,
   esc,
+  icon,
   state,
   time,
   toast,
@@ -34,98 +35,164 @@ export function volume(v) {
   el.volume = v;
   document.querySelectorAll("[data-volume]").forEach((i) => (i.value = v));
 }
+// Spectrum bars follow the live analyser frame by frame, and only while sound
+// is actually arriving; otherwise they rest flat.
+let frame = 0,
+  slow = 0;
+function meters() {
+  const on = !!(player.live && analyser && audible()),
+    bars = document.querySelectorAll(".meter, .lcd-meter");
+  if (on) analyser.analyser.getByteFrequencyData(bins);
+  bars.forEach((m) => {
+    const step = m.classList.contains("meter") ? 1 : 3;
+    [...m.children].forEach((b, i) =>
+      b.style.setProperty("--v", on ? (bins[i * step] / 255).toFixed(2) : 0),
+    );
+  });
+  cancelAnimationFrame(frame);
+  clearTimeout(slow);
+  if (on && bars.length) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      slow = setTimeout(meters, 250);
+    else frame = requestAnimationFrame(meters);
+  }
+}
+// dial position, in radio-art pixels, for a frequency on the 88-106 scale
+const tune = (f) => (56 + (f - 88) * 2.83).toFixed(1);
+let lastArm = -1;
 function signal() {
   const playing = audible(),
     livePage = document.body.dataset.page === "live";
   const devicePlaying = playing && (!livePage || !!player.live);
+  const kind = player.live ? "live" : tracks.get(player.key)?.kind;
   document.body.classList.toggle("playing", devicePlaying);
   document.body.classList.toggle("on-air", !!state.live);
   document.body.classList.toggle("live-output", !!player.live);
+  document.body.style.setProperty(
+    "--tuned",
+    tune(Number(channels[devicePlaying && channels[kind] ? kind : "home"].freq)),
+  );
   document
     .querySelectorAll("[data-indicator]")
     .forEach(
       (n) =>
         (n.textContent = state.live
-          ? "ON AIR"
+          ? "正在播出"
           : devicePlaying
-            ? "PLAY"
-            : "STANDBY"),
+            ? "播放中"
+            : "待机"),
     );
   document.querySelectorAll("[data-action=track]").forEach((b) => {
     const active = b.dataset.value === player.key;
     b.setAttribute("aria-pressed", String(active && playing));
+    b.closest("li")?.classList.toggle("current", active && !!player.title);
     b.querySelector("[data-track-state]").textContent =
-      active && playing ? "Ⅱ 暂停" : active && !el.ended ? "▶ 继续" : "▶ 播放";
+      active && playing ? "暂停" : active && !el.ended ? "继续" : "播放";
   });
   const listen = $("[data-action=listen]");
   if (listen)
-    listen.textContent = player.live && playing ? "Ⅱ 暂停收听" : "▶ 收听直播";
+    listen.querySelector("span").textContent =
+      player.live && playing ? "暂停收听" : "收听直播";
+  listen?.setAttribute("aria-pressed", String(!!player.live && playing));
   const voice = tracks.get(player.key)?.kind === "voice";
-  const deck = $(".phono-machine");
+  const deck = $(".phono");
   if (deck) {
-    deck.classList.toggle("spinning", voice && playing);
+    const spinning = voice && playing;
+    deck.classList.toggle("spinning", spinning);
+    deck.classList.toggle("loaded", voice && !!player.title);
+    const progress =
+      voice && Number.isFinite(el.duration) && el.duration
+        ? el.currentTime / el.duration
+        : 0;
+    // frame 0 is the rest, frames 1..8 track the groove from edge to label
+    const arm = spinning ? 1 + Math.min(7, Math.floor(progress * 8)) : 0;
+    if (arm !== lastArm) deck.querySelector(".deck").style.setProperty("--arm", arm);
+    lastArm = arm;
     const first = tracks.get(
       deck.querySelector("[data-action=disc]")?.dataset.value,
     );
     deck.querySelector("[data-disc-title]").textContent = voice
       ? player.title
-      : first?.title || (first ? "听众的声音" : "唱盘待机");
+      : first?.title || (first ? "听众的声音" : "唱盘还空着");
     deck.querySelector("[data-disc-state]").textContent = voice
       ? playing
-        ? "唱针已落下 · 正在播放"
+        ? "唱针已落下，正在播放"
         : el.ended
-          ? "本面播放结束"
-          : "唱针已抬起 · 已暂停"
-      : "选择下方的一段声音。";
+          ? "这一面播完了"
+          : "唱针已抬起，暂停中"
+      : first
+        ? "从唱片架上挑一段声音。"
+        : "还没有公开的声音投稿。";
+    deck.querySelector("[data-disc-time]").textContent = voice
+      ? time(el.currentTime) + " / " + time(el.duration)
+      : "";
     const key = deck.querySelector("[data-action=disc]");
-    if (key) key.textContent = voice && playing ? "Ⅱ 暂停唱片" : "▶ 播放唱片";
-  }
-  if (analyser && devicePlaying) analyser.analyser.getByteFrequencyData(bins);
-  if (player.live || livePage)
-    document
-      .querySelectorAll(".meter i")
-      .forEach(
-        (bar, i) =>
-          (bar.style.height =
-            (devicePlaying && analyser ? 2 + bins[i] * 0.09 : 2) + "px"),
-      );
-  else
-    document
-      .querySelectorAll(".meter i")
-      .forEach((bar) => bar.style.removeProperty("height"));
+    if (key) key.textContent = voice && playing ? "暂停唱片" : "播放唱片";
+  } else lastArm = -1;
+  meters();
+  const lcd = player.live
+    ? state.live
+      ? time(Date.now() / 1000 - state.live.started)
+      : "--:--"
+    : player.title
+      ? time(el.currentTime)
+      : channels.home.freq;
+  document.querySelectorAll("[data-lcd]").forEach((n) => (n.textContent = lcd));
   document
     .querySelectorAll("[data-now]")
     .forEach(
       (n) =>
-        (n.textContent =
-          player.title || (state.live ? "直播已开启" : "电台待机中")),
+        (n.textContent = player.title
+          ? (devicePlaying ? "正在播放：" : "已暂停：") + player.title
+          : state.live
+            ? "正在播出：" + state.live.title
+            : "电台待机中，窗外很安静。"),
     );
+  document.querySelectorAll("[data-home-action] span").forEach(
+    (n) =>
+      (n.textContent = player.title
+        ? el.paused
+          ? "继续播放"
+          : "暂停"
+        : state.live
+          ? "收听直播"
+          : "去播客挑一卷"),
+  );
   document
     .querySelectorAll('[data-action="toggle"]')
-    .forEach((b) => (b.textContent = el.paused ? "▶" : "Ⅱ"));
+    .forEach((b) => b.setAttribute("aria-pressed", String(!el.paused)));
   if ($("#seek")) {
-    $("#seek").value = el.currentTime || 0;
     $("#seek").max = Number.isFinite(el.duration) ? el.duration : 1;
+    $("#seek").value = el.currentTime || 0;
+    $("#seek").style.setProperty("--p", ($("#seek").value / $("#seek").max) * 100 + "%");
   }
   if ($("#elapsed")) $("#elapsed").textContent = time(el.currentTime);
+  if ($("#duration")) $("#duration").textContent = time(el.duration);
 }
 function dock() {
-  const d = $("#dock");
+  const d = $("#dock"),
+    kind = player.live ? "live" : tracks.get(player.key)?.kind;
   d.hidden = !player.title;
+  d.dataset.kind = kind || "preview";
   d.innerHTML =
-    '<div class="actions">' +
-    button("▶", "toggle") +
-    "<b>" +
+    '<button class="key toggle" data-action="toggle" aria-label="播放或暂停">' +
+    icon("play") +
+    icon("pause") +
+    '</button><div class="np"><small><i class="lamp"></i>' +
+    (channels[kind] ? "FM " + channels[kind].freq + " · " + channels[kind].name : "本地试听") +
+    "</small><b>" +
     esc(player.title) +
-    "</b>" +
+    "</b></div>" +
     (player.live
-      ? "直播中"
-      : '<span id="elapsed"></span><input id="seek" aria-label="播放进度" type="range" step=".1">') +
-    '<label class="vol">音量 <input data-volume aria-label="播放器音量" type="range" min="0" max="1" step=".01" value="' +
+      ? '<p class="seek live-tag">直播实时收听中</p>'
+      : '<div class="seek"><span id="elapsed">0:00</span><input id="seek" aria-label="播放进度" type="range" step=".1" value="0"><span id="duration">0:00</span></div>') +
+    '<label class="vol" title="音量">' +
+    icon("vol") +
+    '<input data-volume aria-label="音量" type="range" min="0" max="1" step=".01" value="' +
     el.volume +
-    '"></label>' +
-    button("×", "closePlayer") +
-    "</div>";
+    '"></label><button class="key close-player" data-action="closePlayer" aria-label="关闭播放器">' +
+    icon("close") +
+    "</button>";
   signal();
 }
 async function presence(playing, key = showId) {

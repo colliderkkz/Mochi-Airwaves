@@ -7,11 +7,13 @@ export const esc = (v) =>
         c
       ],
   );
+// Each page is a frequency on the station dial.
 export const channels = {
-  podcast: ["播客", "PODCAST ARCHIVE", "随时收听录下的声音。", "#e2a2b8"],
-  live: ["直播区", "LIVE ROOM", "遇见正在发声的夜晚。", "#93c5b8"],
-  letters: ["投递箱", "MAILBOX", "寄来你的心事与疑问。", "#b5a2d2"],
-  voice: ["留声机", "PHONOGRAPH", "留下一段属于你的声音。", "#e0b592"],
+  home: { name: "收音机", freq: "87.5" },
+  podcast: { name: "播客", freq: "89.1", desc: "翻一翻录好的旧电波，随时收听。" },
+  live: { name: "直播间", freq: "91.7", desc: "台主开麦的夜晚，围在收音机旁一起听。" },
+  letters: { name: "投递箱", freq: "94.3", desc: "把碎碎念和想问的事，写成一封信寄来。" },
+  voice: { name: "留声机", freq: "98.0", desc: "留下一段声音，放上唱盘慢慢转。" },
 };
 export const state = {
   settings: {
@@ -50,18 +52,21 @@ export function toast(msg) {
   clearTimeout(timer);
   timer = setTimeout(() => ($("#toast").textContent = ""), 4200);
 }
-export function modal(html) {
+export function modal(html, kind = "") {
+  $("#dialog").className = kind;
   $("#modal").innerHTML = html;
   if (!$("#dialog").open) $("#dialog").showModal();
 }
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function login() {
   modal(
-    '<img class="dlg-art" src="/art/logo.svg" alt=""><h2>登录<span data-station-name>' +
+    '<div class="signin"><img class="px-art" src="/art/logo.svg" alt=""><h2>登录<span data-station-name>' +
       esc(state.settings.name) +
-      "</span></h2><p>使用 X 账号收听节目、参与直播和投递来信。</p>" +
+      "</span></h2><p>收听节目、参与直播留言、寄信和投递声音，需要先用 X 账号登录。</p>" +
       (state.loginReady
-        ? '<a class="button primary" href="/api/auth/login">使用 𝕏 登录</a>'
-        : '<p class="hint">电台主尚未配置 X 登录。登录配置完成后即可收听和投稿。</p>'),
+        ? '<a class="key primary" href="/api/auth/login">使用 𝕏 账号登录</a>'
+        : '<p class="hint">电台主尚未配置 X 登录。配置完成后即可收听和投稿。</p>') +
+      "</div>",
   );
 }
 export const date = (n) =>
@@ -71,34 +76,37 @@ export const date = (n) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+export const day = (n) =>
+  new Date(n * 1000).toLocaleDateString("zh-CN", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  });
+export const clock = (n) =>
+  new Date(n * 1000).toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 export const time = (n) =>
   Math.floor((n || 0) / 60) +
   ":" +
   String(Math.floor((n || 0) % 60)).padStart(2, "0");
-export const art = (k) => '<img src="/art/' + k + '.svg" alt="">';
-export const head = (k) =>
-  '<div class="page-title">' +
-  art(k) +
-  '<div><span class="eng">' +
-  channels[k][1] +
-  "</span><h1>" +
-  channels[k][0] +
-  "</h1></div></div>";
-export const button = (label, action, value = "", cls = "") =>
+export const icon = (name) =>
+  `<svg class="i" aria-hidden="true"><use href="/art/icons.svg#${name}"/></svg>`;
+export const head = (k, aside = "", art = "") =>
+  `<header class="channel-head">${art}<div class="channel-copy"><p class="freq">FM ${channels[k].freq}</p><h1>${channels[k].name}</h1><p>${channels[k].desc}</p></div>${aside}</header>`;
+export const button = (label, action, value = "", cls = "key") =>
   `<button class="${cls}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
 export const field = (label, name, value = "", required = false) =>
-  `<label>${label}<input name="${name}" value="${esc(value)}" ${required ? "required" : ""}></label>`;
+  `<label class="field"><span>${label}</span><input name="${name}" value="${esc(value)}" ${required ? "required" : ""}></label>`;
 export const area = (label, name, value = "", required = false) =>
-  `<label>${label}<textarea name="${name}" maxlength="5000" ${required ? "required" : ""}>${esc(value)}</textarea></label>`;
+  `<label class="field"><span>${label}</span><textarea name="${name}" maxlength="5000" ${required ? "required" : ""}>${esc(value)}</textarea></label>`;
+export const empty = (text) => `<p class="empty">${text}</p>`;
 export const actions = {},
   forms = {};
 export function go(page) {
   history.pushState({}, "", page);
-  document.querySelector("main")?.scrollTo(0, 0);
   window.scrollTo(0, 0);
   window.dispatchEvent(new Event("popstate"));
-}
-export function item(x, admin = false) {
-  return `<article class="entry kind-${esc(x.kind)}">${x.kind === "podcast" ? '<img class="cover" src="' + esc(x.cover || "/art/podcast.svg") + '" alt="节目封面">' : ""}<small>${esc(x.category || channels[x.kind][0])} · ${esc(x.author)} · ${date(x.published || x.created)}</small><h3>${esc(x.title)}</h3><p>${esc(x.body)}</p>${x.kind !== "letters" ? '<button class="track-key" data-action="track" data-value="' + esc(x.id) + '"><span data-track-state>▶ 播放</span></button> <small class="track-meta">' + time(x.duration) + "　·　" + x.plays + " 次播放</small>" + " " : ""}${x.reply ? '<p class="reply">台主回复　' + esc(x.reply) + "</p>" : ""}${admin ? "<p>" + esc(x.status) + " · @" + esc(x.handle) + "</p>" + button("编辑 / 审核", "edit", x.id) : ""}</article>`;
 }
 export const tracks = new Map();

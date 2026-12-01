@@ -2,7 +2,7 @@
 
 ## 页面与存储
 
-Vite 构建浏览器端 ES 模块，站内导航只替换页面内容。一个常驻 audio 元素负责播客、语音、投稿试听和直播收听。四个频道共享导航、播放器和视觉组件，原创像素资源在 public/art。站名、简介和公告从 D1 读取，默认值在首次迁移中设置。播客可配置 HTTPS 封面地址，未设置时使用内置磁带插画。
+Vite 构建浏览器端 ES 模块，站内导航只替换页面内容。一个常驻 audio 元素负责播客、语音、投稿试听和直播收听。四个频道共享导航、播放器和视觉组件。原创像素资源在 public/art，全部由 scripts/draw-art.mjs 用同一色板绘制；收音机指针、指示灯、LCD、唱片帧、唱臂和磁带轮由 player.js 按真实播放状态驱动，像素尺寸统一由 CSS 变量 --px 控制。站名、简介和公告从 D1 读取，默认值在首次迁移中设置。播客可配置 HTTPS 封面地址，未设置时使用内置磁带插画。
 
 Workers 提供同源 API。D1 保存 users、sessions、oauth、settings、items、tickets、plays、limits、shows、messages 和 audience。items 的 kind 区分文字、语音和节目。文字与语音使用 pending、accepted、rejected、withdrawn，节目从 draft 开始。公开列表只读取 accepted，并在 SQL 中投影公开字段。删除项目会连同其计数一起删除。
 
@@ -26,4 +26,4 @@ Workers 提供同源 API。D1 保存 users、sessions、oauth、settings、items
 
 ## 维护与迭代
 
-前台按 ui、app、player、equipment、record、chat、admin 分工。equipment 绘制设备面板，player 根据常驻 audio 元素与 LiveKit 连接事件驱动收音机和唱片机。直播间与后台共用 WebSocket 人数更新，定期重新读取过期的听众心跳。访客只能查询公开节目资料、已采纳投稿与当前人数；受保护的音频、聊天、投稿及管理操作保留服务端授权。后端入口在 worker，认证、内容访问和直播分别在 auth、items、live。数据库变更应追加迁移，并先在独立测试状态目录运行。上线后可优先完善移动 Safari 真机录音验收、长列表分页和旧限流记录的定期清理。
+前台按 ui、app、player、equipment、record、chat、admin 分工。equipment 组装房间、收音机和唱片机，player 根据常驻 audio 元素与 LiveKit 连接事件驱动这些设备，直播频谱只在实际收到声音时逐帧更新。直播间与后台共用 WebSocket 人数更新，定期重新读取过期的听众心跳。访客只能查询公开节目资料、已采纳投稿与当前人数；受保护的音频、聊天、投稿及管理操作保留服务端授权。后端入口在 worker，认证、内容访问和直播分别在 auth、items、live。数据库变更应追加迁移，并先在独立测试状态目录运行。上线后可优先完善移动 Safari 真机录音验收、长列表分页和旧限流记录的定期清理。

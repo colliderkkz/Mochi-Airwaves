@@ -1,36 +1,41 @@
-import { button, esc, state } from "./ui.js";
+import { button, channels, esc } from "./ui.js";
 
+// The radio is a 128 x 72 pixel sprite. Lamp, needle and LCD sit on top of
+// it in art-pixel coordinates and follow the real player state.
 export function receiver() {
-  return '<figure class="receiver" aria-label="调频收音机"><img src="/art/receiver.svg" alt="粉色收音机，带调频刻度、金属扬声器和双旋钮"><i class="pilot"></i></figure>';
+  return `<figure class="receiver" aria-label="收音机">
+  <img class="px-art" src="/art/radio.svg" alt="粉色手提收音机，左侧圆形扬声器，右侧调频刻度和两个旋钮">
+  <i class="pilot"></i><i class="needle"></i>
+  <span class="lcd" aria-hidden="true"><b data-lcd>${channels.home.freq}</b>${meter(8, "lcd-meter")}</span>
+  <button class="radio-key" data-action="toggle" tabindex="-1" aria-label="收音机播放键"></button>
+</figure>`;
 }
-export function turntable(first) {
-  return `<section class="phono-machine"><div class="plinth"><div class="deck-art">
-    <img src="/art/deck.svg" alt="打开防尘盖的唱片机"><div class="platter"><div class="record"><i></i></div></div><i class="tonearm"></i><i class="deck-light"></i>
-  </div></div><div class="phono-readout"><small class="eng">PHONO / 33 RPM</small><h2 data-disc-title>${esc(first?.title || (first ? "听众的声音" : "唱盘待机"))}</h2><p data-disc-state>选择下方的一段声音。</p>
-  ${first ? button("▶ 播放唱片", "disc", first.id, "primary") : ""}</div></section>`;
-}
-export function meter() {
+export function meter(n = 32, cls = "meter") {
   return (
-    '<div class="meter" aria-hidden="true">' +
-    Array.from(
-      { length: 32 },
-      (_, i) =>
-        '<i style="--bar:' +
-        (
-          5 +
-          Math.abs(Math.cos(i * 1.8) * Math.sin((i + 1) * 0.14)) * 18
-        ).toFixed(0) +
-        "px;--delay:-" +
-        (i % 7) * 90 +
-        'ms"></i>',
-    ).join("") +
-    "</div>"
+    `<span class="${cls}" aria-hidden="true">` +
+    "<i></i>".repeat(n) +
+    "</span>"
   );
 }
-export function homeReceiver() {
-  const s = state.settings;
-  return `<section class="frame receiver-window"><div class="cap"><span><i></i>MOCHI FM　/　短波接收室</span><span aria-hidden="true">▱　▱　▱</span></div>
- <div class="scene"><div class="scene-copy"><span class="freq">FM　87.5 MHz</span><h1>${esc(s.name || "Mochi Airwaves")}</h1><div class="call-sign">Mochi Airwaves</div><p>${esc(s.intro)}</p></div>${receiver()}</div>
- <div class="console"><button class="play" data-action="toggle" aria-label="播放或暂停">▶</button><div class="now"><span class="tiny">RECEIVER OUTPUT</span><strong data-now></strong></div>${meter()}<span class="status" data-indicator></span>
- <label class="vol">音量<input aria-label="音量" data-volume type="range" min="0" max="1" step=".01" value="${document.querySelector("#audio").volume}"></label></div></section>`;
+export function homeScene() {
+  return `<section class="scene home-scene"><div class="room"><div class="canvas">
+    <img class="px-art" src="/art/room.svg" alt="深夜房间：窗外是星空、远处的电视塔和城市灯火，书桌上放着台灯、几封信、磁带和马克杯">
+    <i class="tower-light"></i><i class="tower-waves"></i>
+    ${receiver()}
+  </div></div></section>`;
+}
+export function turntable(first) {
+  return `<section class="phono">
+  <div class="deck" style="--arm:0">
+    <img class="px-art" src="/art/phono.svg" alt="打开防尘盖的唱片机，奶油色面板、胡桃木机身和两侧扬声器">
+    <i class="record"></i><i class="tonearm"></i><i class="speed-lamp"></i>
+  </div>
+  <div class="phono-readout">
+    <p class="freq">33⅓ 转</p>
+    <h2 data-disc-title>${esc(first?.title || (first ? "听众的声音" : "唱盘还空着"))}</h2>
+    <p class="disc-state" data-disc-state>${first ? "从唱片架上挑一段声音。" : "还没有公开的声音投稿。"}</p>
+    <p class="disc-time" data-disc-time></p>
+    ${first ? button("播放唱片", "disc", first.id, "key primary") : ""}
+  </div>
+</section>`;
 }
