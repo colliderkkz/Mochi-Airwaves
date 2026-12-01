@@ -1,0 +1,3 @@
+ALTER TABLE items ADD COLUMN owner_withdrawn INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX limits_expiry ON limits(action,slot);
+CREATE TABLE covers(item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, mime TEXT NOT NULL, image BLOB NOT NULL);

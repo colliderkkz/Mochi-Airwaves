@@ -110,3 +110,25 @@ export function go(page) {
   window.dispatchEvent(new Event("popstate"));
 }
 export const tracks = new Map();
+
+export const currentPage = () => new URLSearchParams(location.search).get("page") || "1";
+export function pager(result, action = "page") {
+  const { page, size, total } = result;
+  if (total <= size && page === 1) return "";
+  return (
+    '<nav class="row-actions pagination" aria-label="翻页">' +
+    (page > 1 ? button("上一页", action, page - 1) : "") +
+    "<span>第 " +
+    page +
+    " 页 · 共 " +
+    total +
+    " 条</span>" +
+    (page * size < total ? button("下一页", action, page + 1) : "") +
+    "</nav>"
+  );
+}
+actions.page = (value) => {
+  const url = new URL(location.href);
+  url.searchParams.set("page", value);
+  go(url.pathname + url.search);
+};

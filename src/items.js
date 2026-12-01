@@ -1,28 +1,28 @@
 import { parseBuffer } from "music-metadata";
-import {
-  fail,
-  id,
-  json,
-  now,
-  policy,
-  query,
-  rate,
-  rows,
-  string,
-} from "./common.js";
+import { fail, id, json, now, policy, query, rate, pageRows, string } from "./common.js";
 const kinds = ["letters", "voice", "podcast"];
 const published = "i.status='accepted'";
-export async function list(e, kind, admin) {
+export async function list(e, kind, admin, params, key) {
   if (!kinds.includes(kind)) fail(400, "未知频道");
-  return rows(
+  const category = params.get("category");
+  const entries = await pageRows(
     e,
+    params,
     `SELECT i.id,i.kind,i.title,i.body,i.category,i.reply,i.duration,i.created,i.published,i.cover,
     CASE WHEN i.anon=1 THEN '匿名' ELSE u.name END AS author,
     (SELECT COUNT(*) FROM plays WHERE item=i.id) plays
     ${admin ? ",i.owner,u.handle,i.status,i.anon" : ""} FROM items i JOIN users u ON u.id=i.owner
-    WHERE i.kind=? ${admin ? "" : "AND " + published} ORDER BY COALESCE(i.published,i.created) DESC`,
+    WHERE i.kind=? ${admin ? "" : "AND " + published} ${key ? "AND i.id=?" : ""} ${category ? "AND i.category=?" : ""}`,
+    " ORDER BY " +
+      (admin ? "(i.status='pending') DESC," : "") +
+      "COALESCE(i.published,i.created) DESC,i.id DESC",
     kind,
+    ...(key ? [key] : []),
+    ...(category ? [category] : []),
   );
+  if (!key) return entries;
+  if (!entries[0]) fail(404, "内容尚未公开或已撤回");
+  return entries[0];
 }
 async function audioFile(file, kind) {
   const voice = kind === "voice";
@@ -68,7 +68,7 @@ export async function create(r, e, u, kind) {
   if (!kinds.includes(kind)) fail(400, "未知频道");
   if ((kind === "podcast" && !u.admin) || (kind !== "podcast" && u.restricted))
     fail(403, "当前账号无法提交");
-  await rate(e, u.id, "submit", 10, 3600);
+  await rate(e, u.id, "submit", 10);
   const maxSize =
     (kind === "letters"
       ? 0
@@ -148,11 +148,41 @@ export async function edit(e, u, key, data) {
     ).includes(status)
   )
     fail(400, "状态无效");
-  const cover = string(data.cover ?? item.cover, 1000);
-  if (cover && !/^https:\/\//.test(cover)) fail(400, "封面需使用 HTTPS 地址");
-  await query(
+  if (item.owner_withdrawn && status !== "withdrawn") fail(409, "听众已撤回投稿");
+  let cover = string(data.cover ?? item.cover, 1000);
+  let image;
+  const localCover = "/api/cover/" + key;
+  if (data.coverImage) {
+    if (
+      item.kind !== "podcast" ||
+      typeof data.coverImage !== "string" ||
+      data.coverImage.length > 700000
+    )
+      fail(400, "封面超过容量限制");
+    let binary;
+    try {
+      binary = Uint8Array.from(atob(data.coverImage), (c) => c.charCodeAt(0));
+    } catch {
+      fail(400, "封面格式无效");
+    }
+    const png = [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => binary[i] === b);
+    const jpeg = binary[0] === 255 && binary[1] === 216 && binary[2] === 255;
+    if ((!png && !jpeg) || binary.length > 524288)
+      fail(400, "请选择 512 KiB 以内的 PNG 或 JPEG");
+    image = query(
+      e,
+      "INSERT OR REPLACE INTO covers VALUES(?,?,?)",
+      key,
+      png ? "image/png" : "image/jpeg",
+      binary.buffer,
+    );
+    cover = localCover;
+  }
+  if (cover && cover !== localCover && !/^https:\/\//.test(cover))
+    fail(400, "封面需使用 HTTPS 地址");
+  const update = query(
     e,
-    "UPDATE items SET status=?,title=?,body=?,reply=?,cover=?,published=CASE WHEN ?='accepted' THEN coalesce(published,?) ELSE published END WHERE id=?",
+    "UPDATE items SET status=?,title=?,body=?,reply=?,cover=?,published=CASE WHEN ?='accepted' THEN coalesce(published,?) ELSE published END WHERE id=? AND (owner_withdrawn=0 OR ?='withdrawn')",
     status,
     string(data.title ?? item.title, 150, item.kind === "podcast"),
     string(data.body ?? item.body, 5000),
@@ -161,7 +191,14 @@ export async function edit(e, u, key, data) {
     status,
     now(),
     key,
-  ).run();
+    status,
+  );
+  const updates = [update];
+  if (image) updates.push(image);
+  else if (cover !== localCover && item.kind === "podcast")
+    updates.push(query(e, "DELETE FROM covers WHERE item=?", key));
+  const [result] = await e.DB.batch(updates);
+  if (!result.meta.changes) fail(409, "投稿状态已更改，请刷新");
   return json({ ok: true });
 }
 export async function media(r, e, u, key, action) {
@@ -221,7 +258,7 @@ export async function media(r, e, u, key, action) {
   if (item.status !== "accepted") return json({ preview: true });
   const threshold = Math.min(policy.playSeconds, item.duration * 0.8);
   if (action === "begin") {
-    await rate(e, u.id, "play", 120, 3600);
+    await rate(e, u.id, "play", 120);
     const ticket = id();
     await e.DB.batch([
       query(e, "DELETE FROM tickets WHERE start<?", now() - 86400),

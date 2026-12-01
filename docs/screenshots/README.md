@@ -1,6 +1,6 @@
 # 第二轮设计验收截图
 
-以下截图来自本地试听站。桌面视口为 1280 × 850，手机模拟视口为 390 × 844。录音和直播使用 Chromium 测试音源；截图里的节目、来信与场次仅用于本地体验。弹窗截图只截取可视区域。「投递动画」截图里的寄信请求由截图脚本在本地应答，不写入数据；「空状态」截图让公开列表返回空数组，用来查看还没有内容时的样子。
+以下截图来自本地试听站。桌面视口为 1280 × 850，手机模拟视口为 390 × 844。录音和直播使用 Chromium 测试音源；截图里的节目、来信与场次仅用于本地体验。弹窗截图只截取可视区域。桌面寄信动画使用模拟响应。文字与语音两张手机投递动画截图来自回归测试，使用 375 × 812 视口，在本地服务确认收件后截取；「空状态」截图让公开列表返回空数组，用来查看还没有内容时的样子。
 
 | 页面与状态 | 桌面 | 手机视口 |
 | --- | --- | --- |
@@ -13,10 +13,11 @@
 | 直播间 · 暂停收听 | [桌面](live-paused-desktop.png) | [手机视口](live-paused-mobile.png) |
 | 投递箱 · 公开来信 | [桌面](mailbox-desktop.png) | [手机视口](mailbox-mobile.png) |
 | 投递箱 · 写信 | [桌面](letter-form-desktop.png) | [手机视口](letter-form-mobile.png) |
-| 投递箱 · 投递动画 | [桌面](letter-posting-desktop.png) | — |
+| 投递箱 · 投递动画 | [桌面](letter-posting-desktop.png) | [手机视口](letter-posting-mobile.png) |
 | 留声机 · 待机 | [桌面](phono-standby-desktop.png) | [手机视口](phono-standby-mobile.png) |
 | 留声机 · 播放 | [桌面](phono-playing-desktop.png) | [手机视口](phono-playing-mobile.png) |
 | 留声机 · 暂停 | [桌面](phono-paused-desktop.png) | [手机视口](phono-paused-mobile.png) |
+| 语音投稿 · 投递动画 | — | [手机视口](voice-posting-mobile.png) |
 | 语音投稿 · 表单 | [桌面](voice-form-desktop.png) | [手机视口](voice-form-mobile.png) |
 | 语音投稿 · 录制 | [桌面](voice-recording-desktop.png) | [手机视口](voice-recording-mobile.png) |
 | 管理室 · 概览 | [桌面](admin-overview-desktop.png) | [手机视口](admin-overview-mobile.png) |

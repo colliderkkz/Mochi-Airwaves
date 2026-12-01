@@ -271,8 +271,8 @@ try {
   await capture(controls, "admin-broadcast");
   // empty shelves, shown by answering the public lists with nothing
   const fresh = await page(listener);
-  await fresh.route(/\/api\/items\/(podcast|voice|letters)$/, (r) =>
-    r.fulfill({ json: [] }),
+  await fresh.route(/\/api\/items\/(podcast|voice|letters)\?page=1$/, (r) =>
+    r.fulfill({ json: {items: [], page: 1, size: 20, total: 0} }),
   );
   for (const k of ["podcast", "voice", "letters"]) {
     await visit(fresh, "/" + k);

@@ -97,6 +97,13 @@ after(async () => {
 test("游客首页、登录提示、移动端布局与服务端权限", async () => {
   await guest.goto(origin);
   await guest.locator(".receiver").waitFor();
+  const key = guest.getByRole("button", { name: "收音机播放键" });
+  await key.focus();
+  assert.equal(await key.evaluate((el) => el.tabIndex), 0);
+  await key.press("Enter");
+  await guest.waitForURL(origin + "/podcast");
+  await guest.goBack();
+  await key.waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
   await guest.locator(".channel").first().click();
   await guest.waitForURL("**/podcast");
@@ -136,6 +143,11 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
   const list = () => ok(request("items/letters", "listener"));
   assert.ok(!(await list()).some((x) => x.id === letter));
   await ok(request("admin/items/" + letter, "host", { reply: "私下草稿" }));
+  const mine = await ok(request("mine?page=1", "listener"));
+  assert.equal(mine.items.find((x) => x.id === letter).reply, "私下草稿");
+  assert.equal((await request("mine?page=1")).status, 401);
+  assert.equal((await request("mine/" + letter, "host", {})).status, 404);
+  assert.equal((await request("items/letters/" + letter)).status, 404);
   assert.ok(!(await list()).some((x) => x.id === letter));
   await ok(
     request("admin/items/" + letter, "host", {
@@ -151,7 +163,14 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
   assert.equal(x.author, "匿名");
   assert.equal(x.reply, "已读");
   assert.ok(!("owner" in x || "handle" in x || "avatar" in x));
-  await ok(request("admin/items/" + letter, "host", { status: "withdrawn" }));
+  await guest.goto(origin + "/letters?item=" + letter);
+  await guest.locator(".letter").getByText(uid).waitFor();
+  await ok(request("mine/" + letter, "listener", {}));
+  assert.equal((await request("items/letters/" + letter)).status, 404);
+  assert.equal(
+    (await request("admin/items/" + letter, "host", { status: "accepted" })).status,
+    409,
+  );
   assert.ok(!(await list()).some((x) => x.id === letter));
 });
 test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计数", async () => {
@@ -165,8 +184,11 @@ test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计�
   await listener.locator("[name=title]").fill(uid);
   await listener.getByText("试听", { exact: true }).click();
   await listener.waitForFunction(() => !document.querySelector("audio").paused);
+  await listener.setViewportSize({ width: 375, height: 812 });
   await listener.getByText("提交审核", { exact: true }).click();
+  await captureDelivery(listener, "voice");
   await listener.waitForSelector("dialog[open]", { state: "hidden" });
+  await listener.setViewportSize({ width: 1280, height: 850 });
   voice = (await ok(request("admin/items/voice", "host"))).find(
     (x) => x.title === uid,
   ).id;
@@ -216,9 +238,15 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
   await ok(
     request("admin/items/" + id, "host", {
       title: "修改后",
+      coverImage:
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBp0AAAAASUVORK5CYII=",
       status: "accepted",
     }),
   );
+  const cover = await request("cover/" + id);
+  assert.equal(cover.headers.get("content-type"), "image/png");
+  assert.equal(new Uint8Array(await cover.arrayBuffer())[0], 137);
+  assert.ok((await (await request("feed.xml")).text()).includes("?item=" + id));
   const receipts = await Promise.all(
     [1, 2].map(() => ok(request("begin/" + id, "listener", {}))),
   );
@@ -240,6 +268,8 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
     1,
   );
   await ok(request("admin/items/" + id, "host", { status: "withdrawn" }));
+  assert.equal((await request("cover/" + id)).status, 404);
+  assert.ok(!(await (await request("feed.xml")).text()).includes("?item=" + id));
   assert.equal((await request("media/" + id, "listener")).status, 404);
   await ok(request("admin/items/" + id, "host", { remove: true }));
   assert.equal((await request("media/" + id, "host")).status, 404);
@@ -477,6 +507,44 @@ test("快速切换音频时迟到的播放凭证不会抢回播放器", async ()
   } finally {
     await ok(request("admin/items/" + id, "host", { remove: true }));
     await ok(request("admin/items/" + voice, "host", { status: "withdrawn" }));
+  }
+});
+async function captureDelivery(page, kind) {
+  const posting = page.locator(".posting");
+  await posting.waitFor();
+  await posting.locator("img").evaluate((img) => {
+    const animation = img.getAnimations()[0];
+    animation.pause();
+    animation.currentTime = 750;
+  });
+  assert.ok(await posting.isVisible());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: ".local/" + kind + "-posting-mobile.png" });
+}
+test("手机端文字投递动画与个人投稿入口", async () => {
+  await listener.setViewportSize({ width: 375, height: 812 });
+  await listener.goto(origin + "/letters");
+  await listener.getByRole("button", { name: "写一封信" }).click();
+  await listener.locator("textarea[name=body]").fill("手机端来信");
+  await listener.getByRole("button", { name: "投进信箱" }).click();
+  await captureDelivery(listener, "letter");
+  await listener.locator("dialog[open]").waitFor({ state: "hidden" });
+  await listener.locator("#identity button").click();
+  await listener.getByRole("button", { name: "我的投稿" }).click();
+  await listener.locator("dialog").getByText("手机端来信").waitFor();
+});
+test("往期直播可翻过第 100 场", async () => {
+  sql(
+    `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<101) INSERT INTO shows(id,title,started,ended) SELECT '${uid}-'||i,'分页验收',4000000000+i,4000000102 FROM n;`,
+  );
+  try {
+    const result = await ok(request("live/history?page=6", "listener"));
+    assert.equal(result.items[0].id, uid + "-1");
+    await listener.goto(origin + "/live?page=5");
+    await listener.getByRole("button", { name: "下一页" }).click();
+    await listener.locator('[data-action=history][data-value="' + uid + '-1"]').waitFor();
+  } finally {
+    sql(`DELETE FROM shows WHERE id LIKE '${uid}-%'`);
   }
 });
 test("会话退出生效", async () => {

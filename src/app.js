@@ -7,6 +7,8 @@ import {
   area,
   button,
   calm,
+  currentPage,
+  pager,
   channels,
   day,
   empty,
@@ -28,8 +30,7 @@ import { endShow, player, preview, signal, stop } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
 import { connectChat, leaveChat, livePage } from "./chat.js";
-let filter = "全部",
-  recorded,
+let recorded,
   recordClock,
   routeVersion = 0;
 function shell() {
@@ -119,15 +120,17 @@ const playKey = (x) =>
   "<span data-track-state>播放</span></button>";
 const stats = (x) =>
   "<span>" + time(x.duration) + "</span><span>" + x.plays + " 次收听</span>";
+const permalink = (x) =>
+  '<a href="/' + x.kind + "?item=" + encodeURIComponent(x.id) + '">单条链接</a>';
 function tape(x, n) {
   return (
     '<li class="tape hue-' +
     (n % 4) +
     '"><img class="cover" src="' +
     esc(x.cover || "/art/cover.svg") +
-    '" alt="" loading="lazy"><div class="label"><p class="meta"><span>第 ' +
-    n +
-    " 卷</span><time>" +
+    '" alt="" loading="lazy"><div class="label"><p class="meta"><span>' +
+    (n ? "第 " + n + " 卷" : "节目") +
+    "</span><time>" +
     day(x.published || x.created) +
     "</time></p><h3>" +
     esc(x.title) +
@@ -136,6 +139,7 @@ function tape(x, n) {
     '<footer class="controls">' +
     playKey(x) +
     '<i class="reels" aria-hidden="true"></i>' +
+    permalink(x) +
     stats(x) +
     "</footer></div></li>"
   );
@@ -154,6 +158,7 @@ function sleeve(x, n) {
     (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
     '</div><footer class="controls">' +
     playKey(x) +
+    permalink(x) +
     stats(x) +
     "</footer></li>"
   );
@@ -171,39 +176,58 @@ function letter(x) {
     "　" +
     day(x.published || x.created) +
     "</p>" +
-    (x.reply
-      ? '<div class="reply"><b>台主回信</b><p>' + esc(x.reply) + "</p></div>"
-      : "") +
+    (x.reply ? '<div class="reply"><b>台主回信</b><p>' + esc(x.reply) + "</p></div>" : "") +
+    permalink(x) +
     "</article>"
   );
 }
 async function collection(k) {
-  const data = await api("items/" + k);
+  const params = new URLSearchParams(location.search);
+  const key = params.get("item");
+  if (key) {
+    const item = await api("items/" + k + "/" + encodeURIComponent(key));
+    tracks.set(item.id, item);
+    const card =
+      k === "letters"
+        ? letter(item)
+        : k === "voice"
+          ? '<ol class="sleeves">' + sleeve(item, 1) + "</ol>"
+          : '<ol class="tapes">' + tape(item, null) + "</ol>";
+    return head(k) + card + '<a class="key" href="/' + k + '">返回频道</a>';
+  }
+  const filter = params.get("category") || "全部";
+  const query = new URLSearchParams({ page: currentPage() });
+  if (k === "letters" && filter !== "全部") query.set("category", filter);
+  const result = await api("items/" + k + "?" + query);
+  const data = result.items;
   data.forEach((x) => tracks.set(x.id, x));
-  const n = (i) => data.length - i;
+  const n = (i) => result.total - (result.page - 1) * result.size - i;
   if (k === "podcast")
     return (
       head(
         k,
-        '<p class="tally">' + data.length + " 卷磁带</p>",
+        '<p class="tally">' +
+          result.total +
+          ' 卷磁带 · <a href="/api/feed.xml">RSS 订阅</a></p>',
         '<img class="px-art shelf" src="/art/shelf.svg" alt="">',
       ) +
       (data.length
         ? '<ol class="tapes">' + data.map((x, i) => tape(x, n(i))).join("") + "</ol>"
-        : empty("第一卷磁带还在录制中。节目发布后会出现在这里。"))
+        : empty("第一卷磁带还在录制中。节目发布后会出现在这里。")) +
+      pager(result)
     );
   if (k === "voice")
     return (
       head(k, button("投递一段声音", "compose", k, "key primary")) +
       turntable(data[0]) +
       '<h2 class="shelf-title">唱片架<small>' +
-      data.length +
+      result.total +
       " 张</small></h2>" +
       (data.length
         ? '<ol class="sleeves">' + data.map((x, i) => sleeve(x, n(i))).join("") + "</ol>"
-        : empty("唱片架上还空着。录一段声音，成为第一张唱片吧。"))
+        : empty("唱片架上还空着。录一段声音，成为第一张唱片吧。")) +
+      pager(result)
     );
-  const shown = data.filter((x) => filter === "全部" || x.category === filter);
   return (
     head(
       k,
@@ -224,13 +248,14 @@ async function collection(k) {
       )
       .join("") +
     "</div>" +
-    (shown.length
-      ? '<div class="letters">' + shown.map(letter).join("") + "</div>"
+    (data.length
+      ? '<div class="letters">' + data.map(letter).join("") + "</div>"
       : empty(
-          data.length
+          filter !== "全部"
             ? "这个分类里还没有公开来信。"
             : "信箱还空着。台主读过并采纳的来信会出现在这里。",
-        ))
+        )) +
+    pager(result)
   );
 }
 async function render() {
@@ -289,9 +314,48 @@ actions.profile = () =>
       esc(state.user.handle) +
       '</p><div class="row">' +
       (state.user.admin ? '<a href="/admin" class="key primary">进入管理室</a>' : "") +
+      button("我的投稿", "mine", 1) +
       button("退出登录", "logout") +
       "</div></div>",
   );
+let minePage = 1;
+const submissionStates = {
+  pending: "待审核",
+  accepted: "已采纳",
+  rejected: "未采纳",
+  withdrawn: "已撤回",
+};
+actions.mine = async (page = 1) => {
+  const result = await api("mine?page=" + page);
+  minePage = result.page;
+  modal(
+    "<h2>我的投稿</h2>" +
+      (result.items
+        .map(
+          (x) =>
+            '<article class="original"><b>' +
+            esc(x.title || (x.kind === "voice" ? "语音投稿" : "文字来信")) +
+            "</b> · " +
+            submissionStates[x.status] +
+            " · " +
+            day(x.created) +
+            "<p>" +
+            esc(x.body) +
+            "</p>" +
+            (x.reply ? "<p>台主回复：" + esc(x.reply) + "</p>" : "") +
+            (x.status !== "withdrawn" ? button("撤回投稿", "withdraw", x.id) : "") +
+            "</article>",
+        )
+        .join("") || empty("还没有投稿。")) +
+      pager(result, "mine"),
+  );
+};
+actions.withdraw = async (id) => {
+  if (!confirm("撤回这份投稿？撤回后将无法再次公开。")) return;
+  await api("mine/" + id, {});
+  await render();
+  await actions.mine(minePage);
+};
 actions.logout = async () => {
   if (player.host && state.live) await endShow();
   await api("auth/logout", {});
@@ -300,8 +364,7 @@ actions.logout = async () => {
   location.assign("/");
 };
 actions.filter = (k) => {
-  filter = k;
-  render();
+  go(k === "全部" ? "/letters" : "/letters?category=" + encodeURIComponent(k));
 };
 const choice = (name, options) =>
   '<div class="choices">' +
@@ -416,10 +479,15 @@ forms.submitItem = async (f) => {
   const data = new FormData(f);
   if (recorded) data.set("audio", recorded);
   await api("items/" + f.dataset.kind, data);
-  if (f.dataset.kind === "letters" && !calm()) {
+  if (!calm()) {
+    const letter = f.dataset.kind === "letters";
     // fold the page into an envelope and drop it through the slot
     $("#modal").innerHTML =
-      '<div class="posting" role="status"><div class="drop"><img class="px-art" src="/art/envelope.svg" alt=""></div><i class="slot"></i><p>信已投进信箱。</p></div>';
+      '<div class="posting" role="status"><div class="drop"><img class="px-art" src="/art/' +
+      (letter ? "envelope" : "cover") +
+      '.svg" alt=""></div><i class="slot"></i><p>' +
+      (letter ? "信已投进信箱。" : "声音已投递。") +
+      "</p></div>";
     await pause(1500);
   }
   $("#dialog").close();
@@ -455,7 +523,7 @@ document.addEventListener("click", async (e) => {
     e.preventDefault();
     $("#dialog").close();
 
-    go(a.pathname);
+    go(a.pathname + a.search + a.hash);
     return;
   }
   const b = e.target.closest("[data-action]");

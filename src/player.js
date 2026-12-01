@@ -173,6 +173,7 @@ function dock() {
   const d = $("#dock"),
     kind = player.live ? "live" : tracks.get(player.key)?.kind;
   d.hidden = !player.title;
+  document.body.classList.toggle("dock-visible", !d.hidden);
   d.dataset.kind = kind || "preview";
   d.innerHTML =
     '<button class="key toggle" data-action="toggle" aria-label="播放或暂停">' +

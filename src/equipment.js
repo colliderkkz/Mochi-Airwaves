@@ -7,7 +7,7 @@ export function receiver() {
   <img class="px-art" src="/art/radio.svg" alt="粉色手提收音机，左侧圆形扬声器，右侧调频刻度和两个旋钮">
   <i class="pilot"></i><i class="needle"></i>
   <span class="lcd" aria-hidden="true"><b data-lcd>${channels.home.freq}</b>${meter(8, "lcd-meter")}</span>
-  <button class="radio-key" data-action="toggle" tabindex="-1" aria-label="收音机播放键"></button>
+  <button class="radio-key" data-action="toggle" aria-label="收音机播放键"></button>
 </figure>`;
 }
 export function meter(n = 32, cls = "meter") {
@@ -19,7 +19,7 @@ export function meter(n = 32, cls = "meter") {
 }
 export function homeScene() {
   return `<section class="scene home-scene"><div class="room"><div class="canvas">
-    <img class="px-art" src="/art/room.svg" alt="深夜房间：窗外是星空、远处的电视塔和城市灯火，书桌上放着台灯、几封信、磁带和马克杯">
+    <img class="px-art" src="/art/room.png" alt="深夜房间：窗外是星空、远处的电视塔和城市灯火，书桌上放着台灯、几封信、磁带和马克杯">
     <i class="tower-light"></i><i class="tower-waves"></i>
     ${receiver()}
   </div></div></section>`;

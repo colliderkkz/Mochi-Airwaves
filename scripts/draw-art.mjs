@@ -1,5 +1,6 @@
 // Draws every pixel asset in public/art from code, so all art shares one
 // palette and one pixel grain. Run `node scripts/draw-art.mjs` after edits.
+import sharp from "sharp";
 import { writeFileSync } from "node:fs";
 
 const C = {
@@ -193,7 +194,7 @@ function sky(cv, x0, y0, w, h, { moon = true, tower = null, stars = 1 } = {}) {
 
 /* ---------- room: wall, window, curtains, desk and props ---------- */
 export const ROOM = { w: 384, h: 200, desk: 146, front: 182 };
-function room() {
+async function room() {
   const { w: W, h: H, desk: dy, front: fy } = ROOM,
     cv = new Canvas(W, H);
   cv.rect(0, 0, W, H, C.wall1);
@@ -333,7 +334,7 @@ function room() {
     cv.rect(px + a, py + b, 2, -b, [C.leaf0, C.leaf1, C.leaf2][c2]);
     cv.px(px + a, py + b, C.leaf2);
   }
-  save("room", W, H, cv.paths());
+  await sharp(Buffer.from(svg(W, H, cv.paths()))).png({ palette: true, colours: 256, effort: 10, dither: 0 }).toFile("public/art/room.png");
 }
 
 /* ---------- radio, 128 x 72; overlays are positioned in CSS ---------- */
@@ -860,7 +861,7 @@ function icons() {
   writeFileSync("public/art/icons.svg", `<svg xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">${body}</svg>\n`);
 }
 
-room();
+await room();
 radio();
 studio();
 phono();

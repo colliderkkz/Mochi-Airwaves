@@ -5,7 +5,7 @@ import {
   WebhookReceiver,
 } from "livekit-server-sdk";
 import { DurableObject } from "cloudflare:workers";
-import { fail, id, json, now, query, rate, rows, string } from "./common.js";
+import { fail, id, json, now, pageRows, query, rate, string } from "./common.js";
 export const active = (e) =>
   query(e, "SELECT * FROM shows WHERE ended IS NULL").first();
 const service = (e) =>
@@ -123,16 +123,28 @@ export async function live(r, e, u, op) {
   const current = await active(e);
   if (op === "history")
     return json(
-      await rows(e, "SELECT * FROM shows ORDER BY started DESC LIMIT 100"),
+      await pageRows(
+        e,
+        url.searchParams,
+        "SELECT * FROM shows" +
+          (url.searchParams.has("page") ? " WHERE ended IS NOT NULL" : ""),
+        " ORDER BY started DESC,id DESC",
+      ),
     );
   const key = url.searchParams.get("show") || current?.id;
   if (!key) fail(409, "电台正在休息");
   const studio = e.STUDIO.getByName(key);
   if (op === "messages" && !isPost)
     return json(
-      await rows(
+      await pageRows(
         e,
-        `SELECT m.*,u.name,u.avatar,(m.user=?) host FROM messages m JOIN users u ON u.id=m.user WHERE show=? ORDER BY pinned DESC, m.at,m.rowid`,
+        url.searchParams,
+        `SELECT m.*,u.name,u.avatar,(m.user=?) host,pu.name parentName
+         FROM messages m JOIN users u ON u.id=m.user
+         LEFT JOIN messages parent ON parent.id=m.parent AND parent.show=m.show
+         LEFT JOIN users pu ON pu.id=parent.user
+         WHERE m.show=?`,
+        " ORDER BY m.pinned DESC, m.at,m.rowid",
         e.ADMIN_X_ID || "",
         key,
       ),
@@ -198,7 +210,7 @@ export async function live(r, e, u, op) {
     await query(e, "UPDATE shows SET ended=? WHERE id=?", now(), key).run();
   } else if (op === "messages") {
     if (u.muted) fail(403, "当前账号已被禁言");
-    await rate(e, u.id, "chat", 12, 30);
+    await rate(e, u.id, "chat", 12);
     const data = await r.json(),
       body = string(data.text, 500, true),
       parent = string(data.parent, 60);

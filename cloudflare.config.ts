@@ -1,9 +1,10 @@
-import { defineConfig, bindings, exports } from "cf/config";
+import { defineConfig, bindings, exports, triggers } from "cf/config";
 export default defineConfig(({ mode }) => ({
   worker: {
     name: "mochi-airwaves",
     entrypoint: "./src/worker.js",
     compatibilityDate: "2026-06-01",
+    triggers: [triggers.scheduled({ schedule: "7 * * * *" })],
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: [

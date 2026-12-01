@@ -24,8 +24,22 @@ export const json = (data, status = 200) =>
       "X-Content-Type-Options": "nosniff",
     },
   });
-export async function rate(env, user, action, limit, seconds) {
-  const slot = Math.floor(now() / seconds);
+const rateWindows = { chat: 30, play: 3600, submit: 3600 };
+export async function cleanLimits(env) {
+  const time = now();
+  await env.DB.batch(
+    Object.entries(rateWindows).map(([action, seconds]) =>
+      query(
+        env,
+        "DELETE FROM limits WHERE action=? AND slot<?",
+        action,
+        Math.floor(time / seconds),
+      ),
+    ),
+  );
+}
+export async function rate(env, user, action, limit) {
+  const slot = Math.floor(now() / rateWindows[action]);
   const count = await query(
     env,
     "INSERT INTO limits VALUES(?,?,?,1) ON CONFLICT(user,action,slot) DO UPDATE SET n=n+1 RETURNING n",
@@ -43,3 +57,15 @@ export const policy = {
   playSeconds: 15,
   dedupe: 1800,
 };
+
+export async function pageRows(env, params, select, order, ...values) {
+  if (!params.has("page")) return rows(env, select + order, ...values);
+  const page = Number(params.get("page"));
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000000) fail(400, "页码无效");
+  const size = 20;
+  const [count, entries] = await env.DB.batch([
+    query(env, "SELECT COUNT(*) AS total FROM (" + select + ")", ...values),
+    query(env, select + order + " LIMIT ? OFFSET ?", ...values, size, (page - 1) * size),
+  ]);
+  return { items: entries.results, total: count.results[0].total, page, size };
+}

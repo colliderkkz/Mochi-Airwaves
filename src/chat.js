@@ -4,6 +4,8 @@ import {
   actions,
   api,
   button,
+  pager,
+  currentPage,
   clock as hm,
   date,
   esc,
@@ -57,7 +59,9 @@ function markup(messages, history = false) {
           (history ? date(m.at) : hm(m.at)) +
           "</time></p><p>" +
           (m.parent
-            ? '<span class="re">回复 ' + esc(to?.name || "已删除留言") + "</span>"
+            ? '<span class="re">回复 ' +
+              esc(m.parentName || to?.name || "已删除留言") +
+              "</span>"
             : "") +
           esc(m.text) +
           "</p>" +
@@ -66,7 +70,11 @@ function markup(messages, history = false) {
             : '<p class="tools">' +
               tool("回复", "replyChat", m.id) +
               (state.user?.admin
-                ? tool(m.pinned ? "取消置顶" : "置顶", "pinChat", m.id + ":" + Number(!m.pinned)) +
+                ? tool(
+                    m.pinned ? "取消置顶" : "置顶",
+                    "pinChat",
+                    m.id + ":" + Number(!m.pinned),
+                  ) +
                   tool("删除", "deleteChat", m.id) +
                   tool("禁言", "muteChat", m.user)
                 : "") +
@@ -145,7 +153,8 @@ export function connectChat() {
 }
 export async function livePage() {
   const live = state.live,
-    history = state.user ? (await api("live/history")).filter((x) => x.ended) : [];
+    archive = state.user ? await api("live/history?page=" + currentPage()) : null,
+    history = archive?.items || [];
   const stage =
     '<section class="stage"><div class="studio"><img class="px-art" src="/art/studio.svg" alt="小小的播音室：吸音墙、圆窗外的夜空、麦克风和耳机"><i class="onair-lit"></i>' +
     receiver() +
@@ -205,15 +214,26 @@ export async function livePage() {
           )
           .join("") +
         "</ol></section>"
-      : "")
+      : "") +
+    (archive ? pager(archive) : "")
   );
 }
-actions.history = async (key) =>
+let historyKey;
+actions.history = (key) => {
+  historyKey = key;
+  return actions.historyPage(1);
+};
+actions.historyPage = async (page) => {
+  const result = await api(
+    "live/messages?show=" + encodeURIComponent(historyKey) + "&page=" + page,
+  );
   modal(
     '<h2>直播留言记录</h2><div class="chatlist history">' +
-      markup(await api("live/messages?show=" + key), true) +
-      "</div>",
+      markup(result.items, true) +
+      "</div>" +
+      pager(result, "historyPage"),
   );
+};
 actions.replyChat = (id) => {
   reply = id;
   const name = document

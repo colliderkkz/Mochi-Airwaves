@@ -1,6 +1,8 @@
 import {
   $,
   actions,
+  currentPage,
+  pager,
   api,
   area,
   button,
@@ -74,8 +76,12 @@ function row(x) {
 }
 export async function admin() {
   if (!state.user?.admin) throw new Error("需要管理员权限");
+  const params = new URLSearchParams(location.search);
+  tab = Object.keys(tabs).includes(params.get("tab")) ? params.get("tab") : "stats";
+  filter = params.get("category") || "全部";
   const stats = await api("admin/stats");
-  let content = "";
+  let content = "",
+    result;
   if (tab === "stats") {
     const groups = [
       ["听众与投稿", { users: "登录听众", submissions: "累计投稿", pending: "等待审核" }],
@@ -113,7 +119,16 @@ export async function admin() {
         : '<p class="hint">投稿都处理完了。</p>');
   }
   if (["podcast", "voice", "letters"].includes(tab)) {
-    items = await api("admin/items/" + tab);
+    result = await api(
+      "admin/items/" +
+        tab +
+        "?page=" +
+        currentPage() +
+        (tab === "letters" && filter !== "全部"
+          ? "&category=" + encodeURIComponent(filter)
+          : ""),
+    );
+    items = result.items;
     items.forEach((x) => tracks.set(x.id, x));
     const counts = Object.keys(names)
       .filter((k) => items.some((x) => x.status === k))
@@ -124,20 +139,26 @@ export async function admin() {
       (tab === "letters"
         ? '<div class="index-tabs small" role="group" aria-label="分类">' +
           ["全部", "碎碎念", "答疑解惑"]
-            .map((t) => '<button data-action="filterAdmin" data-value="' + t + '" aria-pressed="' + (t === filter) + '">' + t + "</button>")
+            .map(
+              (t) =>
+                '<button data-action="filterAdmin" data-value="' +
+                t +
+                '" aria-pressed="' +
+                (t === filter) +
+                '">' +
+                t +
+                "</button>",
+            )
             .join("") +
           "</div>"
         : "") +
       '<p class="counts">' +
-      (counts || "还没有内容") +
+      (counts ? "本页 " + counts : "还没有内容") +
       "</p>" +
       (tab === "podcast" ? button("新建节目草稿", "draft", "", "key primary") : "") +
       "</div>";
-    const shown = items
-      .filter((x) => tab !== "letters" || filter === "全部" || x.category === filter)
-      .sort((a, b) => (b.status === "pending") - (a.status === "pending"));
-    content += shown.length
-      ? '<ol class="rows">' + shown.map(row).join("") + "</ol>"
+    content += items.length
+      ? '<ol class="rows">' + items.map(row).join("") + "</ol>"
       : '<p class="empty">这里还没有内容。</p>';
   }
   if (tab === "settings") {
@@ -150,7 +171,8 @@ export async function admin() {
       '<button class="key primary">保存设置</button></form>';
   }
   if (tab === "users") {
-    users = await api("admin/users");
+    result = await api("admin/users?page=" + currentPage());
+    users = result.items;
     content =
       '<ol class="rows users">' +
       users
@@ -187,7 +209,8 @@ export async function admin() {
       : '<form class="form narrow" data-form="broadcast">' +
         field("直播标题", "title", "", true) +
         '<p class="hint">开播后会使用这台设备的麦克风，听众只能收听，不能发言。</p><div class="row-actions"><button type="button" class="key" data-action="mic">检查麦克风</button><button class="key primary">开启音频直播</button></div></form>';
-    const past = (await api("live/history")).filter((x) => x.ended);
+    result = await api("live/history?page=" + currentPage());
+    const past = result.items;
     content +=
       "<h3>往期直播</h3>" +
       (past.length
@@ -234,17 +257,16 @@ export async function admin() {
     tabs[tab] +
     '">' +
     content +
+    (result ? pager(result) : "") +
     "</section></div>"
   );
 }
 const refresh = () => window.dispatchEvent(new Event("popstate"));
 actions.adminTab = (k) => {
-  tab = k;
-  refresh();
+  go("/admin?tab=" + encodeURIComponent(k));
 };
 actions.filterAdmin = (k) => {
-  filter = k;
-  refresh();
+  go("/admin?tab=letters&category=" + encodeURIComponent(k));
 };
 actions.draft = () =>
   modal(
@@ -292,7 +314,8 @@ actions.edit = (id) => {
       (tab === "podcast"
         ? field("标题", "title", x.title, true) +
           area("简介", "body", x.body) +
-          field("封面 HTTPS 地址", "cover", x.cover)
+          field("封面地址", "cover", x.cover) +
+          '<label class="field"><span>上传封面 · PNG 或 JPEG，最大 512 KiB</span><input type="file" name="image" accept="image/png,image/jpeg"></label>'
         : area("台主回复 · 采纳后和投稿一起公开", "reply", x.reply)) +
       '<label class="field"><span>状态</span><select name="status">' +
       (tab === "podcast"
@@ -316,7 +339,17 @@ actions.edit = (id) => {
   );
 };
 forms.edit = async (f) => {
-  await api("admin/items/" + f.dataset.id, Object.fromEntries(new FormData(f)));
+  const { image, ...data } = Object.fromEntries(new FormData(f));
+  if (image?.size) {
+    if (image.size > 524288) throw new Error("封面不能超过 512 KiB");
+    data.coverImage = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () => reject(new Error("读取封面失败"));
+      reader.readAsDataURL(image);
+    });
+  }
+  await api("admin/items/" + f.dataset.id, data);
   $("#dialog").close();
   refresh();
 };
