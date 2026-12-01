@@ -4,12 +4,13 @@ import {
   actions,
   api,
   button,
+  clock as hm,
   date,
   esc,
   forms,
   head,
+  icon,
   modal,
-  path,
   state,
   time,
   toast,
@@ -33,47 +34,47 @@ export function leaveChat() {
   reply = "";
 }
 function markup(messages, history = false) {
+  const tool = (label, action, value) =>
+    '<button class="tool" data-action="' + action + '" data-value="' + esc(value) + '">' + label + "</button>";
   return (
     messages
       .map((m) => {
         const to = messages.find((x) => x.id === m.parent);
         return (
-          '<article class="entry' +
+          '<article class="msg' +
           (m.pinned ? " pinned" : "") +
+          (m.host ? " from-host" : "") +
           '">' +
           (m.avatar
-            ? '<img class="avatar" src="' + esc(m.avatar) + '" alt=""> '
-            : "") +
-          "<b>" +
+            ? '<img class="avatar" src="' + esc(m.avatar) + '" alt="" loading="lazy">'
+            : '<span class="avatar">' + esc([...(m.name || "?")][0]) + "</span>") +
+          '<div class="bubble"><p class="byline"><b>' +
           esc(m.name) +
-          "</b> " +
-          (m.host ? '<span class="host-label">台主</span> ' : "") +
-          "<small>" +
-          date(m.at) +
-          "</small><p>" +
-          (m.pinned ? "📌 " : "") +
-          (m.parent ? "回复 " + esc(to?.name || "已删除留言") + "　" : "") +
+          "</b>" +
+          (m.host ? '<span class="host-tag">台主</span>' : "") +
+          (m.pinned ? '<span class="pin-tag">' + icon("pin") + "已置顶</span>" : "") +
+          "<time>" +
+          (history ? date(m.at) : hm(m.at)) +
+          "</time></p><p>" +
+          (m.parent
+            ? '<span class="re">回复 ' + esc(to?.name || "已删除留言") + "</span>"
+            : "") +
           esc(m.text) +
           "</p>" +
           (history
             ? ""
-            : button("回复", "replyChat", m.id) +
+            : '<p class="tools">' +
+              tool("回复", "replyChat", m.id) +
               (state.user?.admin
-                ? " " +
-                  button(
-                    m.pinned ? "取消置顶" : "置顶",
-                    "pinChat",
-                    m.id + ":" + Number(!m.pinned),
-                  ) +
-                  " " +
-                  button("删除", "deleteChat", m.id) +
-                  " " +
-                  button("禁言", "muteChat", m.user)
-                : "")) +
-          "</article>"
+                ? tool(m.pinned ? "取消置顶" : "置顶", "pinChat", m.id + ":" + Number(!m.pinned)) +
+                  tool("删除", "deleteChat", m.id) +
+                  tool("禁言", "muteChat", m.user)
+                : "") +
+              "</p>") +
+          "</div></article>"
         );
       })
-      .join("") || '<p class="hint">这里还没有留言。</p>'
+      .join("") || '<p class="hint quiet">还没有人留言。第一句晚上好，可以由你来说。</p>'
   );
 }
 async function sync(key, countOnly = false) {
@@ -89,8 +90,14 @@ async function sync(key, countOnly = false) {
   await Promise.all([
     count,
     api("live/messages?show=" + key).then((messages) => {
-      if (current() && messageRequest === messageSequence && $("#messages"))
-        $("#messages").innerHTML = markup(messages);
+      const list = $("#messages");
+      if (current() && messageRequest === messageSequence && list) {
+        // stay with the conversation unless the reader scrolled back
+        const following =
+          list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+        list.innerHTML = markup(messages);
+        if (following) list.scrollTop = list.scrollHeight;
+      }
     }),
   ]);
 }
@@ -138,50 +145,88 @@ export function connectChat() {
 }
 export async function livePage() {
   const live = state.live,
-    history = state.user ? await api("live/history") : [];
-  return (
-    head("live") +
-    '<div class="cols"><section class="panel broadcast"><div class="scene live-scene">' +
+    history = state.user ? (await api("live/history")).filter((x) => x.ended) : [];
+  const stage =
+    '<section class="stage"><div class="studio"><img class="px-art" src="/art/studio.svg" alt="小小的播音室：吸音墙、圆窗外的夜空、麦克风和耳机"><i class="onair-lit"></i>' +
     receiver() +
-    '</div><div class="live-controls"><span class="status" data-indicator></span>' +
+    "</div>" +
     meter() +
-    "</div><h2>" +
-    esc(live?.title || "电台正在休息") +
+    '<div class="stage-info"><p class="status"><span class="lamp"></span><span data-indicator></span>' +
+    (live
+      ? '<span class="sep"></span><span>已播 <b id="elapsedLive">' +
+        time(Date.now() / 1000 - live.started) +
+        '</b></span><span class="sep"></span><span><b id="audience">…</b> 位在收听</span>'
+      : "") +
+    "</p><h2>" +
+    esc(live?.title || "今晚还没有开播") +
     "</h2>" +
     (live
-      ? '<p>ON AIR · <span id="elapsedLive">' +
-        time(Date.now() / 1000 - live.started) +
-        '</span> · <span id="audience">…</span> 位听众</p>' +
-        button("▶ 收听 / 暂停", "listen")
-      : "<p>台主开播后，可以在这里收听和留言。</p>") +
-    '</section><section class="panel correspondence"><h2>实时留言板</h2><small id="chatConnection" role="status"></small><div id="messages" class="chatlist">' +
+      ? '<button class="key primary" data-action="listen">' +
+        icon("play") +
+        icon("pause") +
+        "<span>收听直播</span></button>"
+      : "<p>台主开麦时，收音机上的灯会亮起来。可以先去听听往期的播客。</p>") +
+    "</div></section>";
+  const board =
+    '<section class="board' + (live ? " open" : "") + '" aria-label="留言板"><header><h2>留言板</h2><small id="chatConnection" role="status"></small></header><div id="messages" class="chatlist" aria-live="polite">' +
     (live
       ? state.user
-        ? "连接中…"
-        : "登录后可以收听直播、参与留言。"
-      : "未开播，留言暂时关闭。") +
+        ? '<p class="hint quiet">正在接通留言板…</p>'
+        : '<p class="hint quiet">登录后可以收听直播、和大家一起留言。</p>' +
+          button("登录", "login", "", "key")
+      : '<p class="hint quiet">没有开播的时候，留言板也在休息。</p>') +
     "</div>" +
     (live && state.user
-      ? '<form class="form" data-form="chat"><small id="replyTo"></small><input maxlength="500" required name="text" placeholder="写一条留言…"><button>发送留言</button></form>'
+      ? '<form class="composer" data-form="chat"><p id="replyTo" class="reply-to"></p><input maxlength="500" required name="text" placeholder="说点什么…" autocomplete="off" enterkeyhint="send"><button class="key primary">发送留言</button></form>'
       : "") +
-    "</section></div>" +
-    (history.some((x) => x.ended) ? "<h2>往期直播</h2>" : "") +
-    history
-      .filter((x) => x.ended)
-      .map((x) => button(x.title + " · " + date(x.started), "history", x.id))
-      .join(" ")
+    "</section>";
+  return (
+    head("live") +
+    '<div class="live-room">' +
+    stage +
+    board +
+    "</div>" +
+    (history.length
+      ? '<section class="archive"><h2>往期直播</h2><ol>' +
+        history
+          .map(
+            (x) =>
+              '<li><button class="row" data-action="history" data-value="' +
+              esc(x.id) +
+              '"><b>' +
+              esc(x.title) +
+              "</b><span>" +
+              date(x.started) +
+              "</span><span>" +
+              time(x.ended - x.started) +
+              "</span><span>最多 " +
+              x.peak +
+              " 人同时收听</span></button></li>",
+          )
+          .join("") +
+        "</ol></section>"
+      : "")
   );
 }
 actions.history = async (key) =>
   modal(
-    '<h2>直播留言记录</h2><div class="chatlist">' +
+    '<h2>直播留言记录</h2><div class="chatlist history">' +
       markup(await api("live/messages?show=" + key), true) +
       "</div>",
   );
 actions.replyChat = (id) => {
   reply = id;
-  $("#replyTo").textContent = "回复已选留言";
+  const name = document
+    .querySelector('[data-action=replyChat][data-value="' + id + '"]')
+    ?.closest(".msg")
+    ?.querySelector(".byline b")?.textContent;
+  $("#replyTo").innerHTML =
+    "回复 " + esc(name || "这条留言") + ' <button type="button" class="tool" data-action="cancelReply">取消</button>';
   $("[name=text]").focus();
+};
+actions.cancelReply = () => {
+  reply = "";
+  $("#replyTo").textContent = "";
 };
 forms.chat = async (f) => {
   await api("live/messages?show=" + state.live.id, {

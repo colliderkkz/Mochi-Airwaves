@@ -1,24 +1,26 @@
 import "./style.css";
-import "./studio.css";
-import { homeReceiver, turntable } from "./equipment.js";
+import { homeScene, turntable } from "./equipment.js";
 import {
   $,
   actions,
   api,
-  art,
   area,
   button,
+  calm,
   channels,
+  day,
+  empty,
   esc,
   field,
   forms,
   go,
   head,
-  item,
+  icon,
   login,
   modal,
   path,
   state,
+  time,
   toast,
   tracks,
 } from "./ui.js";
@@ -28,6 +30,7 @@ import { admin } from "./admin.js";
 import { connectChat, leaveChat, livePage } from "./chat.js";
 let filter = "全部",
   recorded,
+  recordClock,
   routeVersion = 0;
 function shell() {
   document.title = [state.settings.name, "Mochi Airwaves"]
@@ -36,85 +39,198 @@ function shell() {
   document
     .querySelectorAll("[data-station-name]")
     .forEach((n) => (n.textContent = state.settings.name));
-  $("#nav").innerHTML = Object.entries({
-    home: "收音机",
-    ...Object.fromEntries(Object.entries(channels).map(([k, c]) => [k, c[0]])),
-  })
-    .map(
-      ([k, v]) =>
-        '<a class="' +
-        (path() === k ? "active" : "") +
-        '" href="/' +
-        (k === "home" ? "" : k) +
-        '">' +
-        v +
-        "</a>",
-    )
-    .join("");
+  const keys = Object.keys(channels),
+    at = keys.indexOf(path());
+  $("#nav").innerHTML =
+    '<div class="dial" style="--at:' +
+    at +
+    '">' +
+    keys
+      .map(
+        (k) =>
+          '<a href="/' +
+          (k === "home" ? "" : k) +
+          '"' +
+          (k === path() ? ' aria-current="page"' : "") +
+          "><small>" +
+          channels[k].freq +
+          "</small>" +
+          channels[k].name +
+          (k === "live" ? '<i class="air-dot" title="直播中"></i>' : "") +
+          "</a>",
+      )
+      .join("") +
+    '<i class="needle" aria-hidden="true"></i></div>';
   $("#identity").innerHTML = state.user
-    ? button(state.user.name, "profile")
-    : '<button class="login" data-action="login"><b>𝕏</b>登录</button>';
+    ? '<button class="who" data-action="profile">' +
+      (state.user.avatar
+        ? '<img src="' + esc(state.user.avatar) + '" alt="">'
+        : "") +
+      "<span>" +
+      esc(state.user.name) +
+      "</span></button>"
+    : '<button class="key small" data-action="login">登录</button>';
 }
 function homepage() {
-  const s = state.settings;
-  return (
-    homeReceiver() +
-    `<div class="section-head"><h2>电台频道</h2><span class="eng">STATION CHANNELS</span></div><section class="channels">${Object.entries(
-      channels,
+  const s = state.settings,
+    live = state.live;
+  const rows = ["podcast", "live", "letters", "voice"]
+    .map(
+      (k) =>
+        '<a class="channel" href="/' +
+        k +
+        '"><span class="freq">' +
+        channels[k].freq +
+        "</span><b>" +
+        channels[k].name +
+        "</b><span>" +
+        (k === "live"
+          ? live
+            ? '<em class="on">正在播出 · ' + esc(live.title) + "</em>"
+            : "今晚还没有开播。台主开麦时，这里会亮起来。"
+          : channels[k].desc) +
+        "</span></a>",
     )
-      .map(
-        ([k, c]) =>
-          '<a class="card" style="--accent:' +
-          c[3] +
-          '" href="/' +
-          k +
-          '">' +
-          art(k) +
-          '<span class="arrow">↗</span><h3>' +
-          c[0] +
-          '</h3><span class="eng">' +
-          c[1] +
-          "</span><p>" +
-          c[2] +
-          "</p></a>",
-      )
-      .join(
-        "",
-      )}</section>${s.notice ? '<aside class="notice"><b>✧　电台公告</b><span>' + esc(s.notice) + "</span></aside>" : ""}`
+    .join("");
+  return (
+    homeScene() +
+    '<div class="home-below"><div class="scene-copy"><h1 data-station-name>' +
+    esc(s.name || "洋果子电波回收站") +
+    '</h1><p class="motto">回收散落在夜色里的微弱电波。</p><p class="intro">' +
+    esc(s.intro) +
+    '</p><p class="now-line"><span class="lamp"></span><span data-now></span></p><button class="key primary" data-action="toggle" data-home-action>' +
+    icon("play") +
+    icon("pause") +
+    "<span>打开收音机</span></button>" +
+    (s.notice
+      ? '<aside class="memo"><h2>台主留言</h2><p>' + esc(s.notice) + "</p></aside>"
+      : "") +
+    '</div><section class="guide" aria-label="频道表"><h2>频道表</h2>' +
+    rows +
+    "</section></div>"
+  );
+}
+const playKey = (x) =>
+  '<button class="key play" data-action="track" data-value="' +
+  esc(x.id) +
+  '">' +
+  icon("play") +
+  icon("pause") +
+  "<span data-track-state>播放</span></button>";
+const stats = (x) =>
+  "<span>" + time(x.duration) + "</span><span>" + x.plays + " 次收听</span>";
+function tape(x, n) {
+  return (
+    '<li class="tape hue-' +
+    (n % 4) +
+    '"><img class="cover" src="' +
+    esc(x.cover || "/art/cover.svg") +
+    '" alt="" loading="lazy"><div class="label"><p class="meta"><span>第 ' +
+    n +
+    " 卷</span><time>" +
+    day(x.published || x.created) +
+    "</time></p><h3>" +
+    esc(x.title) +
+    "</h3>" +
+    (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
+    '<footer class="controls">' +
+    playKey(x) +
+    '<i class="reels" aria-hidden="true"></i>' +
+    stats(x) +
+    "</footer></div></li>"
+  );
+}
+function sleeve(x, n) {
+  return (
+    '<li class="sleeve hue-' +
+    (n % 4) +
+    '"><i class="cover" aria-hidden="true"></i><div><h3>' +
+    esc(x.title || x.author + "的声音") +
+    '</h3><p class="meta"><span>' +
+    esc(x.author) +
+    "</span><time>" +
+    day(x.published || x.created) +
+    "</time></p>" +
+    (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
+    '</div><footer class="controls">' +
+    playKey(x) +
+    stats(x) +
+    "</footer></li>"
+  );
+}
+function letter(x) {
+  return (
+    '<article class="letter"><span class="stamp" data-kind="' +
+    esc(x.category) +
+    '">' +
+    esc(x.category) +
+    "</span><p>" +
+    esc(x.body) +
+    '</p><p class="sign">' +
+    esc(x.author) +
+    "　" +
+    day(x.published || x.created) +
+    "</p>" +
+    (x.reply
+      ? '<div class="reply"><b>台主回信</b><p>' + esc(x.reply) + "</p></div>"
+      : "") +
+    "</article>"
   );
 }
 async function collection(k) {
   const data = await api("items/" + k);
   data.forEach((x) => tracks.set(x.id, x));
-  const filtered = data.filter(
-    (x) => k !== "letters" || filter === "全部" || x.category === filter,
-  );
+  const n = (i) => data.length - i;
+  if (k === "podcast")
+    return (
+      head(
+        k,
+        '<p class="tally">' + data.length + " 卷磁带</p>",
+        '<img class="px-art shelf" src="/art/shelf.svg" alt="">',
+      ) +
+      (data.length
+        ? '<ol class="tapes">' + data.map((x, i) => tape(x, n(i))).join("") + "</ol>"
+        : empty("第一卷磁带还在录制中。节目发布后会出现在这里。"))
+    );
+  if (k === "voice")
+    return (
+      head(k, button("投递一段声音", "compose", k, "key primary")) +
+      turntable(data[0]) +
+      '<h2 class="shelf-title">唱片架<small>' +
+      data.length +
+      " 张</small></h2>" +
+      (data.length
+        ? '<ol class="sleeves">' + data.map((x, i) => sleeve(x, n(i))).join("") + "</ol>"
+        : empty("唱片架上还空着。录一段声音，成为第一张唱片吧。"))
+    );
+  const shown = data.filter((x) => filter === "全部" || x.category === filter);
   return (
-    head(k) +
-    (k === "voice" ? turntable(data[0]) : "") +
-    '<div class="actions tabs">' +
-    (k === "letters"
-      ? ["全部", "碎碎念", "答疑解惑"]
-          .map((c) => button(c, "filter", c, c === filter ? "sel" : ""))
-          .join("")
-      : "") +
-    (k === "podcast"
-      ? ""
-      : button(
-          k === "voice" ? "＋ 投递声音" : "＋ 写一封信",
-          "compose",
-          k,
-          "primary",
-        )) +
+    head(
+      k,
+      button("写一封信", "compose", k, "key primary"),
+      '<img class="px-art mailbox" src="/art/mailbox.svg" alt="挂在墙上的淡紫色邮筒，上方有一盏小灯">',
+    ) +
+    '<div class="index-tabs" role="group" aria-label="按分类查看">' +
+    ["全部", "碎碎念", "答疑解惑"]
+      .map(
+        (c) =>
+          '<button data-action="filter" data-value="' +
+          c +
+          '" aria-pressed="' +
+          (c === filter) +
+          '">' +
+          c +
+          "</button>",
+      )
+      .join("") +
     "</div>" +
-    (filtered.map((x) => item(x)).join("") ||
-      '<div class="panel"><p>' +
-        {
-          letters: "信箱里还没有公开来信。",
-          voice: "唱片架上还没有公开的语音。",
-          podcast: "第一期节目还在准备中。",
-        }[k] +
-        "</p></div>")
+    (shown.length
+      ? '<div class="letters">' + shown.map(letter).join("") + "</div>"
+      : empty(
+          data.length
+            ? "这个分类里还没有公开来信。"
+            : "信箱还空着。台主读过并采纳的来信会出现在这里。",
+        ))
   );
 }
 async function render() {
@@ -125,7 +241,8 @@ async function render() {
   document.body.dataset.page = k;
   $("#app").setAttribute("aria-busy", "true");
   if ($("#app").dataset.page !== k)
-    $("#app").innerHTML = '<p class="panel" role="status">正在调谐…</p>';
+    $("#app").innerHTML = '<p class="tuning" role="status">正在调谐…</p>';
+  const fresh = $("#app").dataset.page !== k;
   $("#app").dataset.page = k;
   try {
     let html;
@@ -133,18 +250,22 @@ async function render() {
     else if (k === "admin") html = await admin();
     else if (k === "live") html = await livePage();
     else if (channels[k]) html = await collection(k);
-    else html = '<h1>页面不存在</h1><a href="/">返回收音机</a>';
+    else
+      html =
+        '<div class="static"><h1>这个频率没有信号</h1><p>也许电波走丢了。</p><a class="key" href="/">回到收音机</a></div>';
     if (version === routeVersion) {
       $("#app").innerHTML = html;
+      $("#app").classList.toggle("arrive", fresh && !calm());
       signal();
+      $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
       if ($("#audience")) connectChat();
     }
   } catch (err) {
     if (version === routeVersion)
       $("#app").innerHTML =
-        '<div class="panel">' +
+        '<div class="static" role="alert"><h1>信号中断</h1><p>' +
         esc(err.message) +
-        "　" +
+        "</p>" +
         button("重新连接", "retry") +
         "</div>";
   } finally {
@@ -158,15 +279,18 @@ actions.openChannel = (k) => {
 actions.login = login;
 actions.profile = () =>
   modal(
-    "<h2>" +
+    '<div class="signin">' +
+      (state.user.avatar
+        ? '<img class="avatar" src="' + esc(state.user.avatar) + '" alt="">'
+        : "") +
+      "<h2>" +
       esc(state.user.name) +
       "</h2><p>@" +
       esc(state.user.handle) +
-      "</p>" +
-      (state.user.admin
-        ? '<a href="/admin" class="button">管理后台</a> '
-        : "") +
-      button("退出登录", "logout"),
+      '</p><div class="row">' +
+      (state.user.admin ? '<a href="/admin" class="key primary">进入管理室</a>' : "") +
+      button("退出登录", "logout") +
+      "</div></div>",
   );
 actions.logout = async () => {
   if (player.host && state.live) await endShow();
@@ -179,33 +303,82 @@ actions.filter = (k) => {
   filter = k;
   render();
 };
+const choice = (name, options) =>
+  '<div class="choices">' +
+  options
+    .map(
+      ([value, label, hint], i) =>
+        '<label><input type="radio" name="' +
+        name +
+        '" value="' +
+        value +
+        '"' +
+        (i ? "" : " checked") +
+        "><span>" +
+        label +
+        (hint ? "<small>" + hint + "</small>" : "") +
+        "</span></label>",
+    )
+    .join("") +
+  "</div>";
+const signature = () =>
+  '<fieldset><legend>署名</legend>' +
+  choice("anonymous", [
+    ["", esc(state.user.name), "使用你的 X 昵称"],
+    ["on", "匿名", "台主仍可看到投稿账号"],
+  ]) +
+  "</fieldset>";
 actions.compose = (k) => {
   if (!state.user) return login();
   recorded = null;
+  if (k === "letters")
+    return modal(
+      '<form data-form="submitItem" data-kind="letters" class="form letter-form"><h2>写一封信</h2><fieldset><legend>分类</legend>' +
+        choice("category", [
+          ["碎碎念", "碎碎念", "今天的心情、路上的小事"],
+          ["答疑解惑", "答疑解惑", "想请台主聊一聊的问题"],
+        ]) +
+        '</fieldset><label class="paper"><span class="sr">来信正文</span><textarea name="body" maxlength="5000" required placeholder="亲爱的电台："></textarea></label>' +
+        signature() +
+        '<p class="hint">寄出的信会先由台主读过，采纳后才会公开。</p><button class="key primary">' +
+        icon("letter") +
+        "投进信箱</button></form>",
+      "paper-dialog",
+    );
   modal(
-    "<h2>" +
-      (k === "letters" ? "写一封信" : "投递声音") +
-      '</h2><form data-form="submitItem" data-kind="' +
-      k +
-      '" class="form">' +
-      (k === "letters"
-        ? '<label>投稿分类<select name="category"><option>碎碎念</option><option>答疑解惑</option></select></label>' +
-          area("来信正文", "body", "", true)
-        : field("标题（选填）", "title") +
-          area("说明（选填）", "body") +
-          '<label>上传音频 · 最长 5 分钟，最大 12 MiB<input type="file" name="audio" accept=".wav,.mp3,.ogg,.flac"></label><div class="actions"><button type="button" data-action="record">麦克风录制</button><button type="button" data-action="preview">试听</button></div><small id="recStatus"></small>') +
-      '<label><span><input type="checkbox" name="anonymous"> 匿名投递</span></label><small>署名使用你的 X 昵称。匿名时公开显示「匿名」，台主仍可查看投稿账号。</small><button class="primary">提交审核</button></form>',
+    '<form data-form="submitItem" data-kind="voice" class="form voice-form"><h2>投递一段声音</h2>' +
+      field("标题（选填）", "title") +
+      area("说明（选填）", "body") +
+      '<fieldset class="recorder"><legend>声音 · 最长 5 分钟，最大 12 MiB</legend><div class="rec-row"><button type="button" class="rec" data-action="record">' +
+      icon("record") +
+      '<span>麦克风录制</span></button><span class="rec-time" id="recTime"></span></div><p class="or">或者</p><label class="file key">' +
+      icon("upload") +
+      '<span>选择音频文件</span><input type="file" name="audio" accept=".wav,.mp3,.ogg,.flac"></label><div class="rec-row"><button type="button" class="key" data-action="preview">' +
+      icon("play") +
+      '<span>试听</span></button><small id="recStatus" role="status"></small></div></fieldset>' +
+      signature() +
+      '<button class="key primary">提交审核</button></form>',
   );
 };
 actions.record = async () => {
   const b = $("[data-action=record]");
-  const form = b.form;
+  const form = b.form,
+    label = b.querySelector("span");
   const controls = [
     form.querySelector("[name=audio]"),
     form.querySelector("[data-action=preview]"),
     form.querySelector("button.primary"),
   ];
   const busy = (value) => controls.forEach((n) => (n.disabled = value));
+  const tick = (on) => {
+    clearInterval(recordClock);
+    const start = Date.now();
+    if ($("#recTime")) $("#recTime").textContent = on ? "0:00" : "";
+    if (on)
+      recordClock = setInterval(() => {
+        if ($("#recTime")) $("#recTime").textContent = time((Date.now() - start) / 1000);
+      }, 500);
+  };
   busy(true);
   try {
     const on = await record(
@@ -215,7 +388,7 @@ actions.record = async () => {
         if ($("#recStatus")) {
           $("#recStatus").textContent = "录制完成，可试听或重录";
           $("[name=audio]").value = "";
-          b.textContent = "重新录制";
+          label.textContent = "重新录制";
         }
       },
       (e) => {
@@ -224,8 +397,10 @@ actions.record = async () => {
       },
     );
     if (on === null || !b.isConnected) return;
-    b.textContent = on ? "停止录制" : "麦克风录制";
+    b.classList.toggle("on", on);
+    label.textContent = on ? "停止录制" : "麦克风录制";
     $("#recStatus").textContent = on ? "正在录音…" : "正在处理声音…";
+    tick(on);
   } catch (err) {
     busy(false);
     throw err;
@@ -236,21 +411,34 @@ actions.preview = async () => {
   if (!file) throw new Error("请先上传或录制音频");
   await preview(file);
 };
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 forms.submitItem = async (f) => {
   const data = new FormData(f);
   if (recorded) data.set("audio", recorded);
   await api("items/" + f.dataset.kind, data);
+  if (f.dataset.kind === "letters" && !calm()) {
+    // fold the page into an envelope and drop it through the slot
+    $("#modal").innerHTML =
+      '<div class="posting" role="status"><div class="drop"><img class="px-art" src="/art/envelope.svg" alt=""></div><i class="slot"></i><p>信已投进信箱。</p></div>';
+    await pause(1500);
+  }
   $("#dialog").close();
-  toast("你的电波已被接收，正在等待台主审核。");
+  toast(
+    f.dataset.kind === "letters"
+      ? "信已寄出，台主读过后会决定是否公开。"
+      : "你的电波已被接收，正在等待台主审核。",
+  );
 };
 document.addEventListener("change", (e) => {
   if (e.target.matches("input[name=audio]")) {
     recorded = null;
-    if ($("#recStatus")) $("#recStatus").textContent = "已选择文件，可试听";
+    const name = e.target.files[0]?.name;
+    if ($("#recStatus")) $("#recStatus").textContent = name ? "已选择 " + name + "，可试听" : "";
   }
 });
 $("#dialog").onclose = () => {
   cancelRecording();
+  clearInterval(recordClock);
   recorded = null;
   if (player.title === "投稿试听") stop();
 };

@@ -148,7 +148,7 @@ async function capture(p, name) {
       scrollTo(0, 0);
       document.querySelector("main")?.scrollTo(0, 0);
     });
-    await p.waitForTimeout(120);
+    await p.waitForTimeout(450);
     assert.ok(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -157,7 +157,7 @@ async function capture(p, name) {
     );
     await p.screenshot({
       path: output + "/" + name + "-" + label + ".png",
-      fullPage: true,
+      fullPage: !(await p.evaluate(() => document.querySelector("dialog")?.open)),
     });
   }
   console.log(name);
@@ -181,6 +181,22 @@ try {
   await reader.locator("[data-action=compose]").click();
   await capture(reader, "letter-form");
   await reader.locator(".close").click();
+  // the posting animation, with the submission answered locally so the
+  // screenshot run leaves no extra letter behind
+  await reader.route("**/api/items/letters", (r) =>
+    r.request().method() === "POST"
+      ? r.fulfill({ json: { id: "preview" } })
+      : r.continue(),
+  );
+  await reader.locator("[data-action=compose]").click();
+  await reader.locator("[name=body]").fill("今晚的月亮很细，像收音机上的指针。");
+  await reader.locator("dialog button.primary").click();
+  await reader.waitForTimeout(900);
+  await reader.setViewportSize({ width: 1280, height: 850 });
+  await reader.screenshot({ path: output + "/letter-posting-desktop.png" });
+  await reader.locator("dialog[open]").waitFor({ state: "hidden" });
+  await reader.unroute("**/api/items/letters");
+  console.log("letter-posting");
   await visit(reader, "/voice");
   await capture(reader, "phono-standby");
   await reader
@@ -232,7 +248,7 @@ try {
     .waitFor();
   await reader.waitForFunction(() =>
     [...document.querySelectorAll(".meter i")].some(
-      (i) => parseFloat(i.style.height) > 3,
+      (i) => parseFloat(i.style.getPropertyValue("--v")) > 0.1,
     ),
   );
   await capture(reader, "live-listening");
@@ -253,6 +269,15 @@ try {
     () => document.querySelector("#audience")?.textContent === "1",
   );
   await capture(controls, "admin-broadcast");
+  // empty shelves, shown by answering the public lists with nothing
+  const fresh = await page(listener);
+  await fresh.route(/\/api\/items\/(podcast|voice|letters)$/, (r) =>
+    r.fulfill({ json: [] }),
+  );
+  for (const k of ["podcast", "voice", "letters"]) {
+    await visit(fresh, "/" + k);
+    await capture(fresh, "empty-" + k);
+  }
   assert.deepEqual(errors, []);
 } finally {
   try {
