@@ -273,7 +273,7 @@ actions.draft = () =>
     '<h2>新节目草稿</h2><form data-form="draft" class="form">' +
       field("节目标题", "title", "", true) +
       area("简介", "body") +
-      '<label class="field"><span>音频 · 最长 2 小时，最大 32 MiB</span><input type="file" name="audio" accept="audio/*" required></label><button class="key primary">保存草稿</button></form>',
+      '<label class="field"><span>音频 · 最长 45 分钟，最大 16 MiB</span><input type="file" name="audio" accept="audio/*" required></label><button class="key primary">保存草稿</button></form>',
   );
 forms.draft = async (f) => {
   await api("items/podcast", new FormData(f));

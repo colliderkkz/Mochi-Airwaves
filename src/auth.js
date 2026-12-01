@@ -29,6 +29,7 @@ export async function viewer(r, e) {
   ).first();
   return u && { ...u, admin: u.id === e.ADMIN_X_ID };
 }
+export const loginReady = (e) => !!(e.X_LOGIN_VERIFIED === "yes" && e.X_CLIENT_ID && e.X_CLIENT_SECRET);
 export async function auth(r, e, path) {
   const url = new URL(r.url),
     callback = url.origin + "/api/auth/callback";
@@ -43,7 +44,9 @@ export async function auth(r, e, path) {
     return res;
   }
   if (r.method !== "GET") fail(405, "方法不支持");
-  if (!e.X_CLIENT_ID || !e.X_CLIENT_SECRET) fail(503, "电台尚未配置 X 登录。");
+  if (path === "login" && await viewer(r, e))
+    return new Response(null, { status: 302, headers: { Location: "/", "Cache-Control": "no-store" } });
+  if (!loginReady(e)) fail(503, "电台尚未配置 X 登录。");
   if (path === "login") {
     const state = id(),
       verifier = encode(crypto.getRandomValues(new Uint8Array(48)));

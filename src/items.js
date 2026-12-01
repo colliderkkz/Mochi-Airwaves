@@ -1,3 +1,4 @@
+import { readObject, uploadObject } from "./storage.js";
 import { parseBuffer } from "music-metadata";
 import { fail, id, json, now, policy, query, rate, pageRows, string } from "./common.js";
 const kinds = ["letters", "voice", "podcast"];
@@ -103,31 +104,23 @@ export async function create(r, e, u, kind) {
     fail(400, "请选择投稿分类");
   const key = id(),
     audio = kind === "letters" ? null : await audioFile(g("audio"), kind);
-  if (audio)
-    await e.MEDIA.put(key, audio.data, {
-      httpMetadata: { contentType: audio.mime },
-    });
-  try {
-    await query(
-      e,
-      "INSERT INTO items(id,kind,owner,anon,status,category,title,body,media,mime,duration,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-      key,
-      kind,
-      u.id,
-      Number(g("anonymous") === "on"),
-      kind === "podcast" ? "draft" : "pending",
-      category,
-      title,
-      body,
-      audio ? key : null,
-      audio?.mime || "",
-      audio?.duration || 0,
-      now(),
-    ).run();
-  } catch (err) {
-    if (audio) await e.MEDIA.delete(key);
-    throw err;
-  }
+  const mediaKey = audio ? await uploadObject(e, audio.data, audio.mime) : null;
+  await query(
+    e,
+    "INSERT INTO items(id,kind,owner,anon,status,category,title,body,media,mime,duration,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+    key,
+    kind,
+    u.id,
+    Number(g("anonymous") === "on"),
+    kind === "podcast" ? "draft" : "pending",
+    category,
+    title,
+    body,
+    mediaKey,
+    audio?.mime || "",
+    audio?.duration || 0,
+    now(),
+  ).run();
   return json({ id: key }, 201);
 }
 export async function edit(e, u, key, data) {
@@ -136,7 +129,6 @@ export async function edit(e, u, key, data) {
   if (!item) fail(404, "内容不存在");
   if (data.remove) {
     await query(e, "DELETE FROM items WHERE id=?", key).run();
-    if (item.media) await e.MEDIA.delete(item.media);
     return json({ ok: true });
   }
   const status = data.status || item.status;
@@ -169,24 +161,21 @@ export async function edit(e, u, key, data) {
     const jpeg = binary[0] === 255 && binary[1] === 216 && binary[2] === 255;
     if ((!png && !jpeg) || binary.length > 524288)
       fail(400, "请选择 512 KiB 以内的 PNG 或 JPEG");
-    image = query(
-      e,
-      "INSERT OR REPLACE INTO covers VALUES(?,?,?)",
-      key,
-      png ? "image/png" : "image/jpeg",
-      binary.buffer,
-    );
+    image = await uploadObject(e, binary, png ? "image/png" : "image/jpeg");
     cover = localCover;
   }
   if (cover && cover !== localCover && !/^https:\/\//.test(cover))
     fail(400, "封面需使用 HTTPS 地址");
   const update = query(
     e,
-    "UPDATE items SET status=?,title=?,body=?,reply=?,cover=?,published=CASE WHEN ?='accepted' THEN coalesce(published,?) ELSE published END WHERE id=? AND (owner_withdrawn=0 OR ?='withdrawn')",
+    "UPDATE items SET status=?,title=?,body=?,reply=?,cover=?,cover_key=CASE WHEN ? IS NOT NULL THEN ? WHEN ?=cover THEN cover_key ELSE NULL END,published=CASE WHEN ?='accepted' THEN coalesce(published,?) ELSE published END WHERE id=? AND (owner_withdrawn=0 OR ?='withdrawn')",
     status,
     string(data.title ?? item.title, 150, item.kind === "podcast"),
     string(data.body ?? item.body, 5000),
     string(data.reply ?? item.reply, 5000),
+    cover,
+    image || null,
+    image || null,
     cover,
     status,
     now(),
@@ -194,8 +183,7 @@ export async function edit(e, u, key, data) {
     status,
   );
   const updates = [update];
-  if (image) updates.push(image);
-  else if (cover !== localCover && item.kind === "podcast")
+  if (image || (cover !== localCover && item.kind === "podcast"))
     updates.push(query(e, "DELETE FROM covers WHERE item=?", key));
   const [result] = await e.DB.batch(updates);
   if (!result.meta.changes) fail(409, "投稿状态已更改，请刷新");
@@ -210,33 +198,9 @@ export async function media(r, e, u, key, action) {
   if (!item || (item.status !== "accepted" && !u.admin))
     fail(404, "音频不存在");
   if (action === "media") {
-    const head = await e.MEDIA.head(item.media);
-    if (!head) fail(404, "音频不存在");
-    const h = {
-      "Content-Type": item.mime,
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "private,no-store",
-      "X-Content-Type-Options": "nosniff",
-    };
-    let start = 0,
-      end = head.size - 1,
-      range = r.headers.get("range");
-    if (range) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (m && (m[1] || m[2])) {
-        start = m[1] ? Number(m[1]) : Math.max(0, head.size - Number(m[2]));
-        end = m[1] && m[2] ? Math.min(end, Number(m[2])) : end;
-      } else start = head.size;
-      if (start > end)
-        return new Response(null, {
-          status: 416,
-          headers: { ...h, "Content-Range": "bytes */" + head.size },
-        });
-      h["Content-Range"] = `bytes ${start}-${end}/${head.size}`;
-    }
-    h["Content-Length"] = String(end - start + 1);
+    const response = await readObject(r, e, item.media, item.mime);
     const receipt = new URL(r.url).searchParams.get("ticket");
-    if (receipt && r.method === "GET")
+    if (response.ok && receipt && r.method === "GET")
       await query(
         e,
         "UPDATE tickets SET served=1 WHERE id=? AND user=? AND item=?",
@@ -244,16 +208,7 @@ export async function media(r, e, u, key, action) {
         u.id,
         key,
       ).run();
-    return new Response(
-      r.method === "HEAD"
-        ? null
-        : (
-            await e.MEDIA.get(item.media, {
-              range: { offset: start, length: end - start + 1 },
-            })
-          ).body,
-      { status: range ? 206 : 200, headers: h },
-    );
+    return response;
   }
   if (item.status !== "accepted") return json({ preview: true });
   const threshold = Math.min(policy.playSeconds, item.duration * 0.8);

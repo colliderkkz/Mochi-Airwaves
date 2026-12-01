@@ -199,6 +199,15 @@ test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计�
   });
   assert.equal(res.status, 206);
   assert.equal((await res.arrayBuffer()).byteLength, 8);
+  const head = await fetch(origin + "/api/media/" + voice, { method: "HEAD", headers: { Cookie: "mochi_sid=" + tokens.listener } });
+  const size = Number(head.headers.get("Content-Length"));
+  assert.ok(size > 12);
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+  assert.equal((await request("media/" + voice)).status, 401);
+  const suffix = await request("media/" + voice, "listener", undefined, { Range: "bytes=-3" });
+  assert.equal(suffix.headers.get("Content-Range"), `bytes ${size - 3}-${size - 1}/${size}`);
+  assert.equal((await suffix.arrayBuffer()).byteLength, 3);
+  assert.equal((await request("media/" + voice, "listener", undefined, { Range: "bytes=" + size + "-" })).status, 416);
   await listener.reload();
   await listener
     .locator('[data-action=track][data-value="' + voice + '"]')
@@ -546,6 +555,27 @@ test("往期直播可翻过第 100 场", async () => {
   } finally {
     sql(`DELETE FROM shows WHERE id LIKE '${uid}-%'`);
   }
+});
+test("听众撤回匿名语音后，原 Range 地址立即失效", async () => {
+  const sound = await (await request("media/" + voice, "host")).blob();
+  const { id } = await ok(request("items/voice", "listener", form({
+    anonymous: "on", title: "撤回验证", audio: new File([sound], "voice.wav"),
+  })));
+  assert.equal((await request("media/" + id, "listener")).status, 404);
+  await ok(request("admin/items/" + id, "host", { status: "accepted" }));
+  assert.equal((await ok(request("items/voice/" + id))).author, "匿名");
+  await ok(request("mine/" + id, "listener", {}));
+  for (const who of ["listener", "host"])
+    assert.equal((await request("media/" + id, who, undefined, { Range: "bytes=-1" })).status, 404);
+});
+test("直播分钟不足时保留节目单，停止发放开播凭证", async () => {
+  const room = randomUUID();
+  // Insert only this run's usage fixture, including on the first UTC day of the month.
+  sql(`INSERT INTO room_budget VALUES('${room}',unixepoch(),unixepoch()+27000)`);
+  try {
+    assert.equal((await request("live/prepare", "host", {})).status, 429);
+    assert.ok((await request("station")).ok);
+  } finally { sql(`DELETE FROM room_budget WHERE room='${room}'`); }
 });
 test("会话退出生效", async () => {
   await ok(request("auth/logout", "listener", {}));

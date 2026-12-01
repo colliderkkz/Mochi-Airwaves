@@ -313,7 +313,7 @@ el.ontimeupdate = () => {
 el.onerror = () => {
   flowing = false;
   signal();
-  if (el.getAttribute("src")) toast("音频无法播放，请刷新频道后重试");
+  if (el.getAttribute("src")) toast("音频暂不可用，可能已撤回或媒体额度已用完，请稍后重试");
 };
 document.addEventListener("input", (e) => {
   if (e.target.matches("[data-volume]")) volume(Number(e.target.value));
@@ -391,7 +391,7 @@ actions.listen = async () => {
     heart = setInterval(() => presence(audible()), 12000);
   } catch (err) {
     if (version === session) await stop();
-    throw err;
+    throw new Error("直播连接失败，可能已满员或免费额度不足，请稍后再试。", { cause: err });
   }
 };
 export async function micCheck() {

@@ -27,8 +27,9 @@ export const json = (data, status = 200) =>
 const rateWindows = { chat: 30, play: 3600, submit: 3600 };
 export async function cleanLimits(env) {
   const time = now();
-  await env.DB.batch(
-    Object.entries(rateWindows).map(([action, seconds]) =>
+  await env.DB.batch([
+    query(env, "DELETE FROM sessions WHERE expires<?", time),
+    ...Object.entries(rateWindows).map(([action, seconds]) =>
       query(
         env,
         "DELETE FROM limits WHERE action=? AND slot<?",
@@ -36,7 +37,7 @@ export async function cleanLimits(env) {
         Math.floor(time / seconds),
       ),
     ),
-  );
+  ]);
 }
 export async function rate(env, user, action, limit) {
   const slot = Math.floor(now() / rateWindows[action]);
@@ -50,10 +51,10 @@ export async function rate(env, user, action, limit) {
   if (count.n > limit) fail(429, "操作频繁，请稍后再试");
 }
 export const policy = {
-  voiceBytes: 12 * 1024 * 1024,
-  podcastBytes: 32 * 1024 * 1024,
-  voiceSeconds: 300,
-  podcastSeconds: 7200,
+  voiceBytes: 3 * 1024 * 1024,
+  podcastBytes: 16 * 1024 * 1024,
+  voiceSeconds: 90,
+  podcastSeconds: 2700,
   playSeconds: 15,
   dedupe: 1800,
 };

@@ -1,5 +1,6 @@
-import { auth, viewer } from "./auth.js";
-import { live, active, Studio, webhook } from "./live.js";
+import { cleanObjects, readObject } from "./storage.js";
+import { auth, viewer, loginReady } from "./auth.js";
+import { live, active, cleanRooms, Studio, webhook } from "./live.js";
 import { list, create, edit, media } from "./items.js";
 import { cleanLimits, fail, json, pageRows, query, rows, string } from "./common.js";
 export { Studio };
@@ -21,6 +22,8 @@ async function route(r, e) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
+  if (area !== "webhook" && !(await e.API_LIMIT.limit({ key: "mochi-airwaves:" + (r.headers.get("CF-Connecting-IP") || "local") })).success)
+    fail(429, "请求频繁，请稍后再试");
   if (area === "webhook" && op === "livekit") return webhook(r, e);
   if (
     (!["GET", "HEAD"].includes(r.method) || r.headers.has("Upgrade")) &&
@@ -35,19 +38,20 @@ async function route(r, e) {
       settings: await query(e, "SELECT * FROM settings").first(),
       live: await active(e),
       user: u,
-      loginReady: !!(e.X_CLIENT_ID && e.X_CLIENT_SECRET),
+      loginReady: loginReady(e),
     });
   if (area === "items" && r.method === "GET")
     return json(await list(e, op, false, key ? new URLSearchParams() : url.searchParams, key));
   if (area === "cover" && ["GET", "HEAD"].includes(r.method)) {
     const cover = await query(
       e,
-      "SELECT c.image,c.mime FROM covers c JOIN items i ON i.id=c.item WHERE i.id=? AND i.cover=? AND (i.status='accepted' OR ?=1)",
+      "SELECT i.cover_key,coalesce(m.mime,c.mime) mime,c.image FROM items i LEFT JOIN media_objects m ON m.key=i.cover_key LEFT JOIN covers c ON c.item=i.id WHERE i.id=? AND i.cover=? AND (i.status='accepted' OR ?=1)",
       op,
       url.pathname,
       Number(!!u?.admin),
     ).first();
-    if (!cover) fail(404, "封面不存在");
+    if (cover?.cover_key) return readObject(r, e, cover.cover_key, cover.mime);
+    if (!cover?.image) fail(404, "封面不存在");
     return new Response(r.method === "HEAD" ? null : new Uint8Array(cover.image), {
       headers: {
         "Content-Type": cover.mime,
@@ -72,7 +76,7 @@ async function route(r, e) {
   if (area === "mine" && r.method === "POST") {
     const result = await query(
       e,
-      "UPDATE items SET status='withdrawn',owner_withdrawn=1 WHERE id=? AND owner=? AND kind!='podcast'",
+      "UPDATE items SET status='withdrawn',owner_withdrawn=1,media=NULL WHERE id=? AND owner=? AND kind!='podcast'",
       op,
       u.id,
     ).run();
@@ -154,13 +158,14 @@ async function feed(e, url) {
 }
 export default {
   async scheduled(event, env) {
-    await cleanLimits(env);
+    await Promise.all([cleanLimits(env), cleanObjects(env), cleanRooms(env)]);
   },
   async fetch(r, e) {
     try {
       return await route(r, e);
     } catch (err) {
-      if (!err.status) console.error(err.name, err.message);
+      if (/D1_ERROR/.test(err.message)) return json({ error: "数据库暂不可用或免费额度已满，请稍后再试" }, 503);
+      if (!err.status) console.error(err.name);
       return json(
         { error: err.status ? err.message : "服务暂时不可用，请稍后重试" },
         err.status || 500,

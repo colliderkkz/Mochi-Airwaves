@@ -66,4 +66,18 @@ Apple Silicon 可以直接 `brew install livekit`。
 
 ## 上线前待验证
 
-尚未使用真实 X 应用和账号完成授权，尚未部署到远端 Cloudflare 或连接正式 LiveKit 项目。正式域名、OAuth 回调白名单、远端 R2 访问、LiveKit 签名 webhook 投递和跨公网 WebRTC/TURN 需要在部署后实测。桌面与移动视口均在 Chromium 检查，手机系统麦克风权限、锁屏和蓝牙音频仍需 iOS/Android 真机验收。
+尚未使用真实 X 应用和账号完成授权，尚未部署到远端 Cloudflare 或连接正式 LiveKit 项目。正式域名、OAuth 回调白名单、真实私有媒体桶访问、LiveKit 签名 webhook 投递和跨公网 WebRTC/TURN 需要在部署后实测。桌面与移动视口均在 Chromium 检查，手机系统麦克风权限、锁屏和蓝牙音频仍需 iOS/Android 真机验收。
+
+## 免费架构验收 · 2026-12-01
+
+检查点 `checkpoint/mochi-before-free`（2fe7aa1），改造分支 `codex/free-architecture`。Windows、Chrome、cf 本地模拟器与 LiveKit Server 1.13.11 执行 `npm test`，原 13 项和新增 6 项合计 **19/19 通过**。生产构建及 `cf deploy --dry-run` 成功，产物绑定仅有 STUDIO、DB、API_LIMIT 和 ASSETS。LiveKit 客户端仍有大于 500 kB 的分块提示。
+
+| 验收 | 结果 |
+| --- | --- |
+| 私有媒体 | 回环 HTTP 模拟 Supabase Storage，浏览器实际录音、文件投稿、封面上传、管理员试听、匿名公开字段、游客与未审核音频拒绝、HEAD、部分与后缀 Range、416、跨页播放、听众撤回后旧地址对管理员也返回 404 |
+| 额度降级 | 用真实 SQLite 迁移测并发容量预留、4 GB 流量耗尽、上游 402、拒绝错误的 200 Range、重试回收与公开桶拒绝上传；直播分钟用尽后开播返回 429，节目单仍可读 |
+| 直播和身份 | 本地 WebRTC 验证真实音轨及聊天；X 换码与资料读取使用模拟响应，已有会话再次点登录不增加上游请求 |
+| 旧数据 | 生产 D1 只读统计音频引用为 0。已有本地试听站 3 段 WAV 通过 cf 的本地读取复制，保留原文件。历史测试或试听资料可在应用本地迁移后运行 `node scripts/import-preview-media.mjs test` 或 `studio` |
+| 云端待验 | Supabase 和 LiveKit 控制台显示登录页；X 当前可见账号为 Bloom Cottage。需要洋果子对应的凭据及实际套餐确认。真桶脚本见 README；云端 OAuth、真实休眠/额度、45 分钟断房、满员拒绝、公网 WebRTC 及真实 webhook 尚未端到端验收。还需在实际 Workers Free CPU 限额下验收较大文件。 |
+
+只有本地数据库执行了迁移。生产库只读，正式 Worker 尚未部署。

@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => ({
       ASSETS: bindings.assets(),
       ...Object.fromEntries(
         [
+          "SUPABASE_URL",
+          "SUPABASE_SERVICE_ROLE_KEY",
+          "X_LOGIN_VERIFIED",
+          "LIVEKIT_BUILD_VERIFIED",
           "X_CLIENT_ID",
           "X_CLIENT_SECRET",
           "ADMIN_X_ID",
@@ -36,7 +40,7 @@ export default defineConfig(({ mode }) => ({
           ? "00000000-0000-4000-8000-000000000001"
           : process.env.MOCHI_D1_ID,
       }),
-      MEDIA: bindings.r2({ name: "mochi-airwaves-private" }),
+      API_LIMIT: bindings.rateLimit({ namespace: "47291", simple: { limit: 300, period: 60 } }),
       STUDIO: bindings.durableObject({
         worker: "mochi-airwaves",
         exportName: "Studio",

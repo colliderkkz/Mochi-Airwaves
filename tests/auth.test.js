@@ -26,6 +26,7 @@ test("OAuth PKCE、一次性 state、资料读取、管理员 ID 与会话注销
   };
   const env = {
       DB,
+      X_LOGIN_VERIFIED: "yes",
       X_CLIENT_ID: "local-client",
       X_CLIENT_SECRET: "local-value",
       ADMIN_X_ID: "123",
@@ -81,6 +82,8 @@ test("OAuth PKCE、一次性 state、资料读取、管理员 ID 与会话注销
     (await viewer(signed, { ...env, ADMIN_X_ID: "different" })).admin,
     false,
   );
+  assert.equal((await auth(signed, env, "login")).headers.get("location"), "/");
+  assert.equal(mock.mock.callCount(), 2);
   await assert.rejects(() => auth(req, env, "callback"), /过期/);
   await auth(new Request(signed, { method: "POST" }), env, "logout");
   assert.equal(await viewer(signed, env), undefined);

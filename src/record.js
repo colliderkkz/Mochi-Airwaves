@@ -33,7 +33,7 @@ export async function record(done, error) {
   r.ondataavailable = (e) => parts.push(e.data);
   const timeout = setTimeout(() => {
     if (r.state === "recording") r.stop();
-  }, 295000);
+  }, 89000);
   r.onstop = async () => {
     clearTimeout(timeout);
     stream?.getTracks().forEach((t) => t.stop());

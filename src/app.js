@@ -412,7 +412,7 @@ actions.compose = (k) => {
     '<form data-form="submitItem" data-kind="voice" class="form voice-form"><h2>投递一段声音</h2>' +
       field("标题（选填）", "title") +
       area("说明（选填）", "body") +
-      '<fieldset class="recorder"><legend>声音 · 最长 5 分钟，最大 12 MiB</legend><div class="rec-row"><button type="button" class="rec" data-action="record">' +
+      '<fieldset class="recorder"><legend>声音 · 最长 90 秒，最大 3 MiB</legend><div class="rec-row"><button type="button" class="rec" data-action="record">' +
       icon("record") +
       '<span>麦克风录制</span></button><span class="rec-time" id="recTime"></span></div><p class="or">或者</p><label class="file key">' +
       icon("upload") +

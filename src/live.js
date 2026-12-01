@@ -32,17 +32,43 @@ export async function webhook(r, e) {
       (event.event === "participant_left" &&
         event.participant?.identity === (await identity(e.ADMIN_X_ID))))
   ) {
-    await query(
-      e,
-      "UPDATE shows SET ended=? WHERE id=? AND ended IS NULL",
-      now(),
-      key,
-    ).run();
+    if (!await query(e, "SELECT room FROM room_budget WHERE room=? AND ended IS NULL", key).first())
+      return json({ ok: true });
+    await finishRoom(e, key);
     await e.STUDIO.getByName(key).notify();
   }
   return json({ ok: true });
 }
+const showSeconds = 45 * 60;
+const roomSize = 10;
+async function finishRoom(e, key) {
+  await service(e).deleteRoom(key).catch((err) => {
+    if (err.code !== "not_found" && err.status !== 404) throw err;
+  });
+  await e.DB.batch([
+    query(e, "UPDATE shows SET ended=? WHERE id=? AND ended IS NULL", now(), key),
+    query(e, "UPDATE room_budget SET ended=? WHERE room=? AND ended IS NULL", now(), key),
+  ]);
+}
+// Also closes an expired reservation if preparing the room was interrupted before its alarm was armed.
+export async function cleanRooms(e) {
+  if (!liveReady(e)) return;
+  const stale = await query(e, "SELECT room FROM room_budget WHERE ended IS NULL AND started<=? LIMIT 1", now()-showSeconds).first();
+  if (stale) {
+    await finishRoom(e, stale.room);
+    await e.STUDIO.getByName(stale.room).notify();
+  }
+}
 export class Studio extends DurableObject {
+  async arm(key) {
+    await this.ctx.storage.put("room", key);
+    await this.ctx.storage.setAlarm(Date.now() + showSeconds * 1000);
+  }
+  async alarm() {
+    const key = await this.ctx.storage.get("room");
+    await finishRoom(this.env, key);
+    this.notify();
+  }
   async fetch() {
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
@@ -61,8 +87,12 @@ export class Studio extends DurableObject {
     ws.close();
   }
 }
+function liveReady(e) {
+  return e.LIVEKIT_URL && e.LIVEKIT_API_KEY && e.LIVEKIT_API_SECRET &&
+    (e.LIVEKIT_BUILD_VERIFIED === "yes" || e.LIVEKIT_URL === "ws://127.0.0.1:7880");
+}
 async function issue(e, u, show, host) {
-  if (!e.LIVEKIT_URL || !e.LIVEKIT_API_KEY || !e.LIVEKIT_API_SECRET)
+  if (!liveReady(e))
     fail(503, "请先配置 LiveKit 直播服务");
   const token = new AccessToken(e.LIVEKIT_API_KEY, e.LIVEKIT_API_SECRET, {
     identity: await identity(u.id),
@@ -93,7 +123,28 @@ export async function live(r, e, u, op) {
   if (op === "prepare" && isPost) {
     if (!u.admin) fail(403, "需要管理员权限");
     if (await active(e)) fail(409, "直播已经开启");
-    return json(await issue(e, u, id(), true));
+    if (!liveReady(e)) fail(503, "直播尚未确认 Build 免费套餐");
+    const key = id(), start = now();
+    // Reserve for a full room. Include sessions overlapping the UTC month boundary.
+    const month = new Date();
+    month.setUTCDate(1);
+    month.setUTCHours(0, 0, 0, 0);
+    const since = month.getTime() / 1000;
+    const slot = await query(e, `INSERT INTO room_budget(room,started)
+      SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM room_budget WHERE ended IS NULL)
+      AND (SELECT coalesce(sum((max(0,coalesce(ended,started+?)-max(started,?))/60+1)*?),0)
+        FROM room_budget WHERE started>=?-? OR ended>=?) + ? <= 4500`,
+      key, start, showSeconds, since, roomSize, since, showSeconds, since,
+      (showSeconds / 60 + 1) * roomSize).run();
+    if (!slot.meta.changes) fail(429, "直播时段已预留或本月连接分钟不足，请稍后再试");
+    try {
+      await e.STUDIO.getByName(key).arm(key);
+      await service(e).createRoom({ name: key, maxParticipants: roomSize, emptyTimeout: 150 });
+      return json(await issue(e, u, key, true));
+    } catch {
+      await query(e, "UPDATE room_budget SET ended=? WHERE room=?", now(), key).run();
+      fail(503, "直播服务暂不可用，请检查 Build 额度或稍后再试");
+    }
   }
   if (op === "start" && isPost) {
     if (!u.admin) fail(403, "需要管理员权限");
@@ -101,6 +152,8 @@ export async function live(r, e, u, op) {
       key = string(data.id, 60, true);
     const title = string(data.title, 120, true);
     if (await active(e)) fail(409, "已有直播");
+    if (!await query(e, "SELECT room FROM room_budget WHERE room=? AND ended IS NULL AND started>?", key, now()-showSeconds).first())
+      fail(409, "直播准备已过期");
     const broadcaster = await service(e).getParticipant(
       key,
       await identity(u.id),
@@ -111,13 +164,16 @@ export async function live(r, e, u, op) {
       )
     )
       fail(409, "请先连接直播麦克风");
-    await query(
+    const started = await query(
       e,
-      "INSERT INTO shows(id,title,started) VALUES(?,?,?)",
+      "INSERT INTO shows(id,title,started) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM room_budget WHERE room=? AND ended IS NULL AND started>?)",
       key,
       title,
       now(),
+      key,
+      now()-showSeconds,
     ).run();
+    if (!started.meta.changes) fail(409, "直播准备已过期");
     return json({ ok: true });
   }
   const current = await active(e);
@@ -167,7 +223,11 @@ export async function live(r, e, u, op) {
       ).n,
     });
   if (!isPost) fail(405, "方法不支持");
-  if (op === "listen") return json(await issue(e, u, key, false));
+  if (op === "listen") {
+    if (!await query(e, "SELECT room FROM room_budget WHERE room=? AND ended IS NULL AND started>?", key, now()-showSeconds).first())
+      fail(409, "本场直播时长已用完，请收听点播节目");
+    return json(await issue(e, u, key, false));
+  }
   if (op === "presence") {
     const { playing } = await r.json();
     if (playing) {
@@ -199,15 +259,7 @@ export async function live(r, e, u, op) {
   }
   if (op === "end") {
     if (!u.admin) fail(403, "需要管理员权限");
-    const svc = new RoomServiceClient(
-      e.LIVEKIT_URL.replace(/^ws/, "http"),
-      e.LIVEKIT_API_KEY,
-      e.LIVEKIT_API_SECRET,
-    );
-    await svc.deleteRoom(key).catch((err) => {
-      if (err.code !== "not_found" && err.status !== 404) throw err;
-    });
-    await query(e, "UPDATE shows SET ended=? WHERE id=?", now(), key).run();
+    await finishRoom(e, key);
   } else if (op === "messages") {
     if (u.muted) fail(403, "当前账号已被禁言");
     await rate(e, u.id, "chat", 12);
