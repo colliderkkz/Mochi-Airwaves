@@ -36,31 +36,6 @@ X 应用的回调地址须与访问域名一致，路径为 `/api/auth/callback`
 
 [桌面与手机视口截图](docs/screenshots/README.md)覆盖收音机、播客、电波档案、文字投递、唱片机、管理室和空状态。第二轮视觉设计在 `design/night-receiver-v2` 分支，像素素材由 `scripts/draw-art.mjs` 生成。
 
-## 完全免费的部署指南
-
-本轮交付到本地分支。后台只读检查发现生产 D1 已存在，音频引用为 0。账号级订阅与支付方式列表均为空。正式上线前还须核对 Workers 套餐、外部账号及真实私有桶。免费额度会随服务商条款变化，下表于 2026-12-01 核查。
-
-| 服务 | 套餐及主要额度 | 超额及扣费边界 |
-| --- | --- | --- |
-| Workers、静态资产与域名 | Workers Free 每账号每天 10 万动态请求、每次 10 ms CPU；静态资源请求免费，使用 workers.dev 自带 HTTPS | 动态请求受配额限制。检查账号确为 Free，不升级。限流绑定按机房近似计数。 [Workers](https://developers.cloudflare.com/workers/platform/pricing/) |
-| D1 | Free 每天读 500 万行、写 10 万行，账号共 5 GB，单库 500 MB | 达日限停止查询，UTC 午夜重置；存储满影响写入。 [D1](https://developers.cloudflare.com/d1/platform/pricing/) |
-| Supabase Storage | 专属 Free 组织月费 0；1 GB 文件，普通与缓存出站各 5 GB/月，免费单文件上限 50 MB；最多两个活跃免费项目，一周不活跃可能暂停 | Free 超额可先有宽限期，随后组织服务可能受限（402）。保持 Free，无附加付费项目。私有文件预算只计普通出站。 [定价](https://supabase.com/pricing) · [上传](https://supabase.com/docs/guides/storage/uploads/file-limits) · [超额](https://supabase.com/kb/faqs/platform/exceed-egress-quota) · [免费套餐费用](https://supabase.com/docs/guides/platform/cost-control) |
-| X OAuth | 两个后端端点为 POST /2/oauth2/token 和 GET /2/users/me。官方 Pay-per-use 的普通 User Read 为 $0.010/资源；洋果子应用该端点的实际待遇待核 | 积分耗尽时通常阻断，也可能短暂负余额。自动充值依赖默认支付方式。无可验证免费身份读取时保持 X_LOGIN_VERIFIED=no。 [X 定价](https://docs.x.com/x-api/getting-started/pricing) |
-
-### 配置与预检
-
-1. 在 Cloudflare 控制台确认当前账号显示 Workers Free、支付方式为空，使用已有 mochi-airwaves D1 的 UUID 设置终端变量 `MOCHI_D1_ID`。保留每小时清理任务，使用免费的 workers.dev 地址。
-2. 在 Supabase 新建洋果子独立 **Free** 组织及项目，保持无卡。若界面要求付款，停止。创建名为 `mochi-private` 的 **Private** bucket，可设文件上限 16 MiB。Storage 策略中不给 anon 或 authenticated 任何直接读写该桶的权限。项目应只存放本电台数据。将项目 URL 和 service_role JWT 保存在仓库外的私密环境文件中，禁止使用 VITE_ 前缀。
-3. 真桶验收需额外准备同项目的 anon JWT 作为 `SUPABASE_ANON_KEY`。在获得账号及验收授权后运行 `node --env-file=<私密文件> scripts/verify-private-bucket.mjs`。脚本仅写入随机命名的 4 字节测试对象，检查匿名拒绝、HEAD、Range 和删除。通过后才准备用于正式站。
-4. 在洋果子专属 X 应用控制台查对应客户端、回调、身份端点价格、Credits、Payments、自动充值及消费上限。仅在满足零费用条件时启用。登录会话保存在 D1，有效期 7 天，普通请求和重复点击已有会话的登录入口均复用它。花房审计不能证明本应用的费用。保留 X 登录方式。
-5. 执行 `npm run build` 和 `npx cf deploy --dry-run`，应看到 DB、API_LIMIT 和 ASSETS。新迁移 0005 添加容量、流量、封面引用记录，0006 给原有场次增加外链、预计结束、回放和公开状态，0007 增加首页选播标记；上线前检查远端已应用的迁移（含 0004），备份 D1。**等待单独批准**后按顺序应用该库待执行的迁移，再通过 cf deploy 的 --secrets-file 选项发布。服务密钥只保存在 Worker secrets。
-6. 在真实环境分别验收管理员与听众、游客、未审核及已撤回内容、拖动播放、X 登录回调和外链。Supabase 休眠后可在控制台恢复同一个项目，再次执行私有桶验收。
-
-### 电台自己的限额
-
-语音每段 90 秒、3 MiB，浏览器约 89 秒自动停止（16 kHz 单声道 WAV 的 90 秒约 2.88 MB）。播客每集 45 分钟、16 MiB；封面 512 KiB。每用户每小时可投稿 10 次、启动点播 120 次；每机房每来源 IP 约 300 次 API 请求/分钟。
-
-D1 在上传前原子预留总共 750 MB 的空间，包含待审、封面及写入结果不明的对象。按 UTC 自然月为 GET 提前预留实际区间字节，共 4 GB，取消或失败的传输也占预留。HEAD 不占媒体流量。播放器默认不预载。听众撤回语音后立即解除媒体引用，每小时最多回收 10 个至少一小时前创建的无引用对象；已下架但可重新编辑的节目保留原件。旧 D1 封面继续可读。
 
 ## X Spaces 与电波档案
 
