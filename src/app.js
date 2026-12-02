@@ -89,20 +89,21 @@ async function homepage() {
       '</p></div>' + playKey(x) + '</li>';
   }).join("");
   return (
+    '<div class="window titled home-window" data-title="' + (live ? "ON AIR · FM " : "FM ") + channels.home.freq + '">' +
     homeScene() +
-    '<section class="space-signal' + (live ? " live" : "") + '" aria-label="直播状态"><p class="status"><i class="lamp"></i>' +
+    '<section class="space-signal' + (live ? " live" : "") + '" aria-label="直播状态"><p class="status"><i class="lamp' + (live ? " on" : "") + '"></i>' +
     (live ? '正在播出 · ' + clock(live.started) + ' 开始</p><h2>' + esc(live.title) + '</h2>' +
       (live.description ? '<p>' + esc(live.description) + '</p>' : '') +
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
-    '<a class="archive-link" href="/?archive=1">往期直播</a></section>' +
+    '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
     '<div class="home-below"><div class="scene-copy"><h1 class="sr" data-station-name>' +
     esc(s.name || "洋果子电波回收站") +
     '</h1><p class="intro">' + esc(s.intro) + '</p>' +
     (s.notice
       ? '<aside class="memo" aria-label="台主留言"><p>' + esc(s.notice) + "</p></aside>"
       : "") +
-    '</div><section class="guide home-picks"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
+    '</div><section class="guide home-picks window"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
     (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂未选播节目。</p>') +
     "</section></div>"
   );

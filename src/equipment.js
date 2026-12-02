@@ -23,7 +23,7 @@ export function turntable(first) {
     <img class="px-art" src="/art/phono.svg" alt="打开防尘盖的唱片机，奶油色面板、胡桃木机身和两侧扬声器">
     <i class="record"></i><i class="tonearm"></i><i class="speed-lamp"></i>
   </div>
-  <div class="phono-readout">
+  <div class="phono-readout window titled" data-title="33 RPM">
     <h2 data-disc-title>${esc(first?.title || (first ? "听众的声音" : "唱盘还空着"))}</h2>
     <p class="disc-state" data-disc-state>${first ? "从唱片架上挑一段声音。" : "还没有公开的声音投稿。"}</p>
     <p class="disc-time" data-disc-time></p>
