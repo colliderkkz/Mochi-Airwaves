@@ -3600,17 +3600,6 @@ body.on-air.on-home .app-bar b::after {
   box-shadow: inset 0 -3px 0 #d8cdee;
 }
 @media (min-width: 901px) {
-  /* the desktop sits on a night skyline */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background:
-      linear-gradient(#0c0b1d66, #0c0b1d22 40%, #0c0b1d55),
-      url("/art/wallpaper.png") center bottom / cover;
-    image-rendering: pixelated;
-  }
   body {
     background: var(--bg);
   }
@@ -3702,14 +3691,36 @@ body.playing .corner {
   }
 }
 @media (min-width: 901px) {
-  /* it sits on the desk behind the windows; close them and there it is */
-  .corner {
-    --s: 3;
-    grid-column: 2;
-    grid-row: 1;
-    align-self: end;
-    justify-self: center;
-    margin-bottom: 6px;
+  /* on a computer the corner is the whole wallpaper: one room filling the screen,
+     cropped like "cover"; close the windows to see all of it */
+  .corner,
+  body.playing .corner {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    width: auto;
+    height: auto;
+    overflow: hidden;
+    background: #0c0b1d;
+    filter: none;
+    animation: none;
+  }
+  .corner::before {
+    --w: max(100vw, 177.78vh);
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--w);
+    height: calc(var(--w) * 0.5625);
+    transform: translate(-50%, -50%);
+    background: url("/art/room-idle.png") 0 0 / calc(var(--w) * 12) 100%;
+    image-rendering: pixelated;
+    animation: room 2.4s steps(12) infinite;
+  }
+  body.playing .corner::before {
+    background-image: url("/art/room-play.png");
+    animation-duration: 1.6s;
   }
   .app-win {
     position: relative;
@@ -3729,9 +3740,9 @@ body.playing .corner {
     display: none;
   }
 }
-@media (min-width: 901px) and (max-height: 760px) {
-  .corner {
-    --s: 2;
+@keyframes room {
+  to {
+    background-position-x: calc(var(--w) * -12);
   }
 }
 @media (max-width: 900px) {
@@ -3760,6 +3771,7 @@ body.playing .corner {
   .win.opening,
   body.on-air.on-home .app-bar b::after,
   .corner,
+  .corner::before,
   .lcd-line.long span,
   .on-air-tag,
   .notes b,
