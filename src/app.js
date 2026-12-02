@@ -96,7 +96,7 @@ async function homepage() {
     (s.notice
       ? '<aside class="memo"><h2>台主留言</h2><p>' + esc(s.notice) + "</p></aside>"
       : "") +
-    '</div><section class="guide home-picks"><header><h2>台主选播</h2><a href="/podcast">全部播客</a></header>' +
+    '</div><section class="guide home-picks"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
     (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂未选播节目。</p>') +
     "</section></div>"
   );
