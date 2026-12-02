@@ -69,6 +69,9 @@ function row(x) {
         esc(x.id) +
         '"><span data-track-state>播放</span></button>'
       : "") +
+    (x.kind === "podcast" && x.status === "accepted"
+      ? button(x.featured ? "移出首页" : "选入首页", "feature", x.id, "key small")
+      : "") +
     button(x.kind === "podcast" ? "编辑" : "审核", "edit", x.id, "key small primary") +
     "</div></li>"
   );
@@ -165,7 +168,7 @@ export async function admin() {
       '<form class="form narrow" data-form="settings">' +
       field("电台名称", "name", s.name, true) +
       area("简介 · 显示在首页收音机旁", "intro", s.intro, true) +
-      area("台主留言 · 显示在首页频道表旁，可留空", "notice", s.notice) +
+      area("台主留言 · 显示在首页，可留空", "notice", s.notice) +
       '<button class="key primary">保存设置</button></form>';
   }
   if (tab === "users") {
@@ -207,7 +210,7 @@ export async function admin() {
       '<button class="key primary">' + (show ? "保存直播信息" : "发布直播") + '</button></form>' +
       (show ? button("结束直播", "endShow", show.id, "key danger") : "");
     result = await api("admin/shows?page=" + currentPage());
-    content += "<h3>电波档案</h3>" + (result.items.map(x =>
+    content += "<h3>往期直播</h3>" + (result.items.map(x =>
       '<details class="original"><summary>' + esc(x.title) + ' · ' + date(x.started) + (x.listed ? ' · 已公开' : ' · 私有') +
       '</summary><form class="form" data-form="archive" data-id="' + esc(x.id) + '">' +
       '<label><input type="checkbox" name="listed" ' + (x.listed ? "checked" : "") + '>公开这场档案</label>' +
@@ -344,6 +347,11 @@ forms.settings = async (f) => {
   await api("admin/settings", Object.fromEntries(new FormData(f)));
   Object.assign(state, await api("station"));
   toast("设置已保存");
+  refresh();
+};
+actions.feature = async id => {
+  const episode = items.find(x => x.id === id);
+  await api("admin/featured/" + id, { selected: !episode.featured });
   refresh();
 };
 actions.restrict = async (id) => {

@@ -183,7 +183,7 @@ button:disabled {
 .key:focus-visible,
 .dial a:focus-visible,
 .rail button:focus-visible,
-.channel:focus-visible,
+.home-picks a:focus-visible,
 .row:focus-visible,
 .index-tabs button:focus-visible {
   outline: none;
@@ -635,28 +635,8 @@ body.dock-visible .foot {
   font: 600 34px var(--serif);
   letter-spacing: 0.08em;
 }
-.motto {
-  margin: 10px 0 16px;
-  color: var(--rose);
-  font: 18px/1.6 var(--serif);
-  letter-spacing: 0.06em;
-}
 .intro {
   color: var(--muted);
-}
-.now-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 22px 0 14px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.playing .now-line .lamp {
-  background: var(--amber);
-}
-.on-air .now-line .lamp {
-  background: var(--red);
 }
 .memo {
   position: relative;
@@ -690,48 +670,21 @@ body.dock-visible .foot {
   font: 600 13px var(--sans);
   letter-spacing: 0.14em;
 }
-.channel {
-  display: grid;
-  grid-template-columns: 64px 72px 1fr;
-  align-items: baseline;
-  gap: 8px;
-  padding: 16px 8px;
-  border-top: 1px solid var(--line);
-  transition: background 0.15s;
-}
-.channel:last-child {
-  border-bottom: 1px solid var(--line);
-}
-.channel .freq {
-  color: var(--faint);
-}
-.channel b {
-  font: 600 17px var(--serif);
-  letter-spacing: 0.06em;
-}
-.channel > span:last-child {
-  color: var(--muted);
-  font-size: 14px;
-}
-.channel:hover {
-  background: var(--panel);
-}
-.channel:hover .freq {
-  color: var(--amber);
-}
-.channel .on {
-  display: inline-flex;
+.home-picks header, .home-pick {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--rose);
-  font-style: normal;
+  gap: 12px;
 }
-.channel .on::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  background: var(--red);
-}
+.home-picks header { justify-content: space-between; margin-bottom: 12px; }
+.home-picks h2 { margin: 0; }
+.home-picks header a, .home-pick p { color: var(--muted); font-size: 13px; }
+.home-picks ul { list-style: none; padding: 0; }
+.home-pick { border-top: 1px solid var(--line); padding: 12px 0; }
+.home-pick img { width: 52px; height: 52px; object-fit: cover; }
+.home-pick > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.home-pick a { font: 600 18px var(--serif); }
+.home-pick a:hover, .home-picks header a:hover { color: var(--rose); }
+.scene-copy .intro { margin-top: 12px; }
 
 /* ===== Podcast: an archive of labelled tapes ===== */
 .channel-head .shelf {
@@ -1947,17 +1900,6 @@ body.dock-visible #toast {
   .scene-copy h1 {
     font-size: 26px;
   }
-  .motto {
-    font-size: 16px;
-  }
-  .channel {
-    grid-template-columns: 52px 1fr;
-    gap: 2px 8px;
-    padding: 14px 4px;
-  }
-  .channel > span:last-child {
-    grid-column: 2;
-  }
   .channel-head {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px 16px;
@@ -2139,5 +2081,3 @@ body.dock-visible #toast {
 
 .radio-key:focus { outline: 3px solid var(--rose-hi); outline-offset: 3px; }
 .pagination { align-items:center; margin: 1rem 0; }
-
-.now-line[hidden] { display: none; }

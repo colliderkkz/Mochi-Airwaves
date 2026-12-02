@@ -12,7 +12,7 @@ export async function list(e, kind, admin, params, key) {
     `SELECT i.id,i.kind,i.title,i.body,i.category,i.reply,i.duration,i.created,i.published,i.cover,
     CASE WHEN i.anon=1 THEN '匿名' ELSE u.name END AS author,
     (SELECT COUNT(*) FROM plays WHERE item=i.id) plays
-    ${admin ? ",i.owner,u.handle,i.status,i.anon" : ""} FROM items i JOIN users u ON u.id=i.owner
+    ${admin ? ",i.owner,u.handle,i.status,i.anon,i.featured" : ""} FROM items i JOIN users u ON u.id=i.owner
     WHERE i.kind=? ${admin ? "" : "AND " + published} ${key ? "AND i.id=?" : ""} ${category ? "AND i.category=?" : ""}`,
     " ORDER BY " +
       (admin ? "(i.status='pending') DESC," : "") +

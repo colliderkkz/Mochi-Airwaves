@@ -81,19 +81,6 @@ function signal() {
   } else lastArm = -1;
   const lcd = player.title ? time(el.currentTime) : channels.home.freq;
   document.querySelectorAll("[data-lcd]").forEach((n) => (n.textContent = lcd));
-  const nowLine = $("[data-now]");
-  if (nowLine) {
-    nowLine.parentElement.hidden = !player.title;
-    nowLine.textContent = (playing ? "正在播放：" : "已暂停：") + player.title;
-  }
-  document.querySelectorAll("[data-home-action] span").forEach(
-    (n) =>
-      (n.textContent = player.title
-        ? el.paused
-          ? "继续播放"
-          : "暂停"
-        : "去播客挑一卷"),
-  );
   document
     .querySelectorAll('[data-action="toggle"]')
     .forEach((b) => b.setAttribute("aria-pressed", String(!el.paused)));

@@ -105,7 +105,7 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
   await guest.goBack();
   await key.waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
-  await guest.locator(".channel").first().click();
+  await guest.getByRole("link", { name: "全部播客" }).click();
   await guest.waitForURL("**/podcast");
   await guest.locator("#identity button").click();
   await guest.locator("dialog[open]").waitFor();
@@ -252,6 +252,20 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
       status: "accepted",
     }),
   );
+  assert.equal((await request("admin/featured/" + id, "listener", {selected: true})).status, 403);
+  await host.goto(origin + "/admin?tab=podcast");
+  const entry = host.locator("li.row").filter({has:host.locator('[data-action=edit][data-value="' + id + '"]')});
+  await entry.getByRole("button",{name:"选入首页"}).click();
+  await entry.getByRole("button",{name:"移出首页"}).waitFor();
+  await listener.goto(origin);
+  const pick = listener.locator(".home-pick").filter({hasText:"修改后"});
+  await pick.getByRole("button").click();
+  await listener.waitForFunction(() => !document.querySelector("#audio").paused);
+  await listener.locator("#dock [data-action=closePlayer]").click();
+  await entry.getByRole("button",{name:"移出首页"}).click();
+  await entry.getByRole("button",{name:"选入首页"}).waitFor();
+  assert.ok(!(await ok(request("featured"))).some(x => x.id === id));
+  await ok(request("admin/featured/" + id, "host", {selected:true}));
   const cover = await request("cover/" + id);
   assert.equal(cover.headers.get("content-type"), "image/png");
   assert.equal(new Uint8Array(await cover.arrayBuffer())[0], 137);
@@ -277,6 +291,7 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
     1,
   );
   await ok(request("admin/items/" + id, "host", { status: "withdrawn" }));
+  assert.ok(!(await ok(request("featured"))).some(x => x.id === id));
   assert.equal((await request("cover/" + id)).status, 404);
   assert.ok(!(await (await request("feed.xml")).text()).includes("?item=" + id));
   assert.equal((await request("media/" + id, "listener")).status, 404);

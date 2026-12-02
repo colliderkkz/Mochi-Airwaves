@@ -40,6 +40,8 @@ async function route(r, e) {
       user: u,
       loginReady: loginReady(e),
     });
+  if (area === "featured" && r.method === "GET")
+    return json(await rows(e, "SELECT id,kind,title,cover,duration,published FROM items WHERE kind='podcast' AND status='accepted' AND featured=1 ORDER BY published DESC,id DESC"));
   if (area === "items" && r.method === "GET")
     return json(await list(e, op, false, key ? new URLSearchParams() : url.searchParams, key));
   if (area === "cover" && ["GET", "HEAD"].includes(r.method)) {
@@ -107,6 +109,12 @@ async function route(r, e) {
   }
   if (r.method === "POST") {
     const data = await r.json();
+    if (op === "featured") {
+      if (typeof data.selected !== "boolean") fail(400, "请选择是否在首页展示");
+      const result = await query(e, "UPDATE items SET featured=? WHERE id=? AND kind='podcast' AND status='accepted'", Number(data.selected), key).run();
+      if (!result.meta.changes) fail(409, "只能选择已发布的播客");
+      return json({ ok: true });
+    }
     if (op === "shows") return manageShow(e, key, data);
     if (op === "items") return edit(e, u, key, data);
     if (op === "settings")

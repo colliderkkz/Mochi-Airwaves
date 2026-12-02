@@ -71,23 +71,17 @@ function shell() {
       "</span></button>"
     : '<button class="key small" data-action="login">登录</button>';
 }
-function homepage() {
+async function homepage() {
   const s = state.settings,
     live = state.live;
-  const rows = ["podcast", "letters", "voice"]
-    .map(
-      (k) =>
-        '<a class="channel" href="/' +
-        k +
-        '"><span class="freq">' +
-        channels[k].freq +
-        "</span><b>" +
-        channels[k].name +
-        "</b><span>" +
-        channels[k].desc +
-        "</span></a>",
-    )
-    .join("");
+  const episodes = await api("featured");
+  const picks = episodes.map(x => {
+    tracks.set(x.id, x);
+    return '<li class="home-pick"><img src="' + esc(x.cover || "/art/cover.svg") +
+      '" alt="" loading="lazy"><div><a href="/podcast?item=' + encodeURIComponent(x.id) + '">' +
+      esc(x.title) + '</a><p>' + day(x.published) + ' · ' + time(x.duration) +
+      '</p></div>' + playKey(x) + '</li>';
+  }).join("");
   return (
     homeScene() +
     '<section class="space-signal" aria-label="直播状态"><p class="status"><i class="lamp"></i>' +
@@ -95,20 +89,15 @@ function homepage() {
       '</p><p class="meta">' + date(live.started) + ' 开始</p>' +
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
-    '<a class="key small" href="/?archive=1">电波档案</a></section>' +
+    '<a class="key small" href="/?archive=1">往期直播</a></section>' +
     '<div class="home-below"><div class="scene-copy"><h1 data-station-name>' +
     esc(s.name || "洋果子电波回收站") +
-    '</h1><p class="motto">回收散落在夜色里的微弱电波。</p><p class="intro">' +
-    esc(s.intro) +
-    '</p><p class="now-line"><span class="lamp"></span><span data-now></span></p><button class="key primary" data-action="toggle" data-home-action>' +
-    icon("play") +
-    icon("pause") +
-    "<span>打开收音机</span></button>" +
+    '</h1><p class="intro">' + esc(s.intro) + '</p>' +
     (s.notice
       ? '<aside class="memo"><h2>台主留言</h2><p>' + esc(s.notice) + "</p></aside>"
       : "") +
-    '</div><section class="guide" aria-label="频道表"><h2>频道表</h2>' +
-    rows +
+    '</div><section class="guide home-picks"><header><h2>台主选播</h2><a href="/podcast">全部播客</a></header>' +
+    (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂未选播节目。</p>') +
     "</section></div>"
   );
 }
@@ -274,12 +263,12 @@ async function render() {
     let html;
     if (k === "home" && new URLSearchParams(location.search).has("archive")) {
       const result = await api("archive?page=" + currentPage());
-      html = '<section class="guide"><a href="/">返回收音机</a><h1>电波档案</h1>' +
+      html = '<section class="guide"><a href="/">返回收音机</a><h1>往期直播</h1>' +
         (result.items.map(x => '<article class="original"><h2>' + esc(x.title) + '</h2><p>' +
           date(x.started) + '</p><p>' + esc(x.description) + '</p>' +
           (x.replay ? '<a class="key" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
-          '</article>').join("") || empty("尚无公开的电波档案。")) + pager(result) + '</section>';
-    } else if (k === "home") html = homepage();
+          '</article>').join("") || empty("尚无公开的往期直播。")) + pager(result) + '</section>';
+    } else if (k === "home") html = await homepage();
     else if (k === "admin") html = await admin();
     else if (channels[k]) html = await collection(k);
     else
