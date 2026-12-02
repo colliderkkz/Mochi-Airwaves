@@ -31,6 +31,7 @@ import {
 import { dock, nudge, player, preview, signal, stop, tickClock } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
+import { badges, closeStart, desktop, posted, recordBody, renderChips, seen, win } from "./desk.js";
 let recorded,
   recordClock,
   routeVersion = 0;
@@ -97,15 +98,19 @@ async function homepage() {
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
     '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
-    '<div class="home-below"><div class="scene-copy"><h1 class="sr" data-station-name>' +
+    '<div class="desk">' + desktop() + '<div class="desk-wins"><div class="scene-copy"><h1 class="sr" data-station-name>' +
     esc(s.name || "洋果子电波回收站") +
     '</h1>' +
-    (s.notice
-      ? '<aside class="memo" aria-label="台主留言"><p>' + esc(s.notice) + "</p></aside>"
-      : "") +
-    '</div><section class="guide home-picks window"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
-    (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂无选播</p>') +
-    "</section></div>"
+    (s.notice ? win("memo", '<p class="memo">' + esc(s.notice) + "</p>", "memo-win") : "") +
+    win("record", recordBody(), "record-win") +
+    '</div>' +
+    win(
+      "picks",
+      '<div class="picks-head"><a href="/podcast">全部播客 ›</a></div>' +
+        (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂无选播</p>'),
+      "home-picks",
+    ) +
+    "</div></div>"
   );
 }
 const playKey = (x) =>
@@ -196,6 +201,7 @@ async function collection(k) {
   const result = await api("items/" + k + "?" + query);
   const data = result.items;
   data.forEach((x) => tracks.set(x.id, x));
+  if (result.page === 1 && filter === "全部") seen(k, data);
   const n = (i) => result.total - (result.page - 1) * result.size - i;
   if (k === "podcast")
     return (
@@ -258,6 +264,7 @@ async function render() {
   const version = ++routeVersion,
     k = path();
   shell();
+  closeStart();
   document.body.dataset.page = k;
   $("#app").setAttribute("aria-busy", "true");
   if ($("#app").dataset.page !== k)
@@ -286,6 +293,8 @@ async function render() {
       $("#app").classList.toggle("arrive", fresh && !calm());
       signal();
       fitSpots();
+      renderChips();
+      if (k === "home") badges();
       $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   } catch (err) {
@@ -531,6 +540,7 @@ forms.submitItem = async (f) => {
   const data = new FormData(f);
   if (recorded) data.set("audio", recorded);
   await api("items/" + f.dataset.kind, data);
+  posted(f.dataset.kind);
   if (!calm()) {
     const letter = f.dataset.kind === "letters";
     // fold the page into an envelope and drop it through the slot

@@ -10,6 +10,7 @@ import {
   toast,
   tracks,
 } from "./ui.js";
+import { listened, renderChips, renderTray } from "./desk.js";
 const el = $("#audio");
 export const player = { key: null, title: "" };
 let ticket,
@@ -106,6 +107,7 @@ function dock() {
   document.body.classList.toggle("deck-loaded", loaded);
   d.dataset.kind = loaded ? kind || "preview" : "idle";
   d.innerHTML =
+    '<button class="key start-key" data-action="start" aria-haspopup="true" aria-expanded="false" aria-label="开始菜单"><img src="/art/logo.svg" alt=""><span>开始</span></button>' +
     '<button class="key toggle" data-action="toggle" aria-label="' +
     (loaded ? "播放或暂停" : "开始收听") +
     '">' +
@@ -130,7 +132,7 @@ function dock() {
         icon("close") +
         "</button>"
       : "") +
-    '<div class="tray"><a class="on-air-tag" href="/">ON AIR</a><button class="tray-key" data-action="keys" aria-label="按键表"><kbd>?</kbd></button><time id="clock">' +
+    '<div class="tray"><span id="chips" class="chips"></span><a class="on-air-tag" href="/">ON AIR</a><b class="day" id="day"></b><time id="clock">' +
     clockText() +
     "</time></div>";
   // long titles scroll across the LCD, ping-pong, a few pixels at a time
@@ -139,6 +141,8 @@ function dock() {
     over = span.scrollWidth - line.clientWidth;
   line.classList.toggle("long", over > 4);
   line.style.setProperty("--over", -over + "px");
+  renderChips();
+  renderTray();
   signal();
 }
 export async function stop() {
@@ -227,7 +231,10 @@ el.ontimeupdate = () => {
   const t = el.currentTime,
     d = t - last;
   last = t;
-  if (d > 0 && d < 1.6 && !el.seeking) heard += d;
+  if (d > 0 && d < 1.6 && !el.seeking) {
+    heard += d;
+    if (player.key) listened(d);
+  }
   if (ticket && heard >= threshold) {
     const value = ticket;
     ticket = null;
