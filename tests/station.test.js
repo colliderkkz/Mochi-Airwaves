@@ -105,7 +105,7 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
   await guest.goBack();
   await key.waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
-  await guest.getByRole("link", { name: "全部播客" }).click();
+  await guest.locator('#icons a[href="/podcast"]').click();
   await guest.waitForURL("**/podcast");
   await guest.locator("#identity button").click();
   await guest.locator("dialog[open]").waitFor();
@@ -215,7 +215,7 @@ test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计�
   await listener.waitForFunction(
     () => document.querySelector("audio").currentTime > 0.1,
   );
-  await listener.locator('nav a[href="/letters"]').click();
+  await listener.locator('#icons a[href="/letters"]').click();
   assert.ok(
     await listener.evaluate(() => !document.querySelector("audio").paused),
   );
@@ -417,14 +417,14 @@ test("唱片控制、跨页恢复与网络重连", async () => {
     await listener.locator(".phono.spinning").waitFor();
     await listener.locator("[data-action=disc]").click();
     assert.equal(await listener.locator(".spinning").count(), 0);
-    await listener.locator("nav a[href='/podcast']").click();
+    await listener.locator("#icons a[href='/podcast']").click();
     await listener.locator("#dock [data-action=toggle]").click();
-    await listener.locator("nav a[href='/voice']").click();
+    await listener.locator("#icons a[href='/voice']").click();
     await listener.locator(".phono.spinning").waitFor();
     await listener.locator("#dock [data-action=closePlayer]").click();
     await listener.context().setOffline(true);
     await listener.locator("#connection").waitFor();
-    await listener.locator("nav a[href='/letters']").click();
+    await listener.locator("#icons a[href='/letters']").click();
     await listener.locator("[data-action=retry]").waitFor();
     await listener.context().setOffline(false);
     await listener.locator("[data-action=compose]").waitFor();
@@ -463,7 +463,7 @@ test("快速切换音频时迟到的播放凭证不会抢回播放器", async ()
       .locator('[data-action=track][data-value="' + id + '"]')
       .click();
     await pending;
-    await listener.locator('nav a[href="/voice"]').click();
+    await listener.locator('#icons a[href="/voice"]').click();
     await listener
       .locator('[data-action=track][data-value="' + voice + '"]')
       .click();

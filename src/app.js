@@ -31,7 +31,7 @@ import {
 import { dock, nudge, player, preview, signal, stop, tickClock } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
-import { closeStart, fillPlaylist, here, posted, renderAppBar, renderChips, renderIcons, renderWidgets, seen } from "./desk.js";
+import { fillPlaylist, here, posted, renderAppBar, renderChips, renderIcons, renderWidgets, seen } from "./desk.js";
 let recorded,
   recordClock,
   routeVersion = 0;
@@ -44,25 +44,6 @@ function shell() {
     .forEach((n) => (n.textContent = state.settings.name));
   const keys = Object.keys(channels),
     at = keys.indexOf(path());
-  $("#nav").innerHTML =
-    '<div class="dial" style="--at:' +
-    at +
-    '">' +
-    keys
-      .map(
-        (k) =>
-          '<a href="/' +
-          (k === "home" ? "" : k) +
-          '"' +
-          (k === path() ? ' aria-current="page"' : "") +
-          "><small>" +
-          channels[k].freq +
-          "</small>" +
-          channels[k].name +
-          "</a>",
-      )
-      .join("") +
-    '<i class="needle" aria-hidden="true"></i></div>';
   $("#identity").innerHTML = state.user
     ? (state.user.admin
         ? '<a class="key small console-link" href="/admin"' +
@@ -89,7 +70,7 @@ async function homepage() {
       (live.description ? '<p>' + esc(live.description) + '</p>' : '') +
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
-    '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
+    "</section></div>" +
     '<div class="scene-copy"><h1 class="sr" data-station-name>' + esc(s.name || "洋果子电波回收站") + "</h1></div>"
   );
 }
@@ -271,7 +252,6 @@ async function render() {
   const version = ++routeVersion,
     k = path();
   shell();
-  closeStart();
   document.body.dataset.page = k;
   document.body.classList.toggle("on-home", here() === "home");
   renderAppBar();

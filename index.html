@@ -17,20 +17,19 @@
       <a class="brand" href="/" aria-label="回到收音机"
         ><img src="/art/logo.svg" alt="" /><b data-station-name></b></a
       >
-      <nav id="nav" aria-label="频道"></nav>
       <div id="identity"></div>
       <span class="sys" aria-hidden="true"><i class="bars"><b></b><b></b><b></b><b></b></i><i class="batt" id="batt"></i></span>
     </header>
     <div id="connection" role="status" hidden></div>
     <div class="os">
       <div id="icons" class="desk-icons" role="group" aria-label="桌面"></div>
+      <div class="corner" aria-hidden="true"></div>
       <section class="win app-win" aria-labelledby="apptitle">
         <header class="win-bar app-bar" id="appbar">
           <button class="app-back" data-action="home" aria-label="回到主屏">‹</button>
-          <img src="/art/desk-bin.svg" alt="" /><b id="apptitle"></b>
+          <img src="/art/logo.svg" alt="" /><b id="apptitle"></b>
           <span class="win-btns"
-            ><button class="win-btn" data-action="home" aria-label="最小化">_</button
-            ><button class="win-btn" data-action="home" aria-label="关闭">×</button></span
+            ><button class="win-btn" data-action="closeApp" aria-label="关闭窗口">×</button></span
           >
         </header>
         <main id="app"><p class="tuning" role="status">正在调谐…</p></main>
@@ -39,7 +38,6 @@
     </div>
     <audio id="audio" preload="none"></audio>
     <aside id="dock" aria-label="播放器" hidden></aside>
-    <nav id="start" class="start-menu" aria-label="开始菜单" hidden></nav>
     <dialog id="dialog">
       <button class="close" aria-label="关闭">
         <svg class="i"><use href="/art/icons.svg#close" /></svg>

@@ -12,8 +12,6 @@ export function receiver() {
 }
 // Things on the desk you can touch, in room-art pixel coordinates.
 const spots = [
-  { tip: "投递箱", href: "/letters", label: "桌上的信：去投递箱", box: [91, 148, 32, 28] },
-  { tip: "播客", href: "/podcast", label: "一摞磁带：去播客", box: [266, 145, 37, 23] },
   { tip: "开关台灯", action: "lamp", label: "台灯开关", box: [32, 100, 40, 66] },
   { tip: "续一杯", action: "mug", label: "马克杯：续一杯热可可", box: [307, 147, 21, 21] },
   { tip: "许个愿", action: "wish", label: "月亮：许个愿", box: [254, 26, 24, 24] },

@@ -107,7 +107,6 @@ function dock() {
   document.body.classList.toggle("deck-loaded", loaded);
   d.dataset.kind = loaded ? kind || "preview" : "idle";
   d.innerHTML =
-    '<button class="key start-key" data-action="start" aria-haspopup="true" aria-expanded="false" aria-label="开始菜单"><img src="/art/logo.svg" alt=""><span>开始</span></button>' +
     '<button class="key toggle" data-action="toggle" aria-label="' +
     (loaded ? "播放或暂停" : "开始收听") +
     '">' +
@@ -132,7 +131,7 @@ function dock() {
         icon("close") +
         "</button>"
       : "") +
-    '<div class="tray"><span id="chips" class="chips"></span><a class="on-air-tag" href="/">ON AIR</a><b class="day" id="day"></b><time id="clock">' +
+    '<div class="tray"><span id="chips" class="chips"></span><span class="on-air-tag">ON AIR</span><b class="day" id="day"></b><time id="clock">' +
     clockText() +
     "</time></div>";
   // long titles scroll across the LCD, ping-pong, a few pixels at a time
