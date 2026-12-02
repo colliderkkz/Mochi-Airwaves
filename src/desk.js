@@ -69,16 +69,21 @@ export function posted(kind) {
   write(RECORD, rec);
   refreshRecord();
 }
-const meter = (label, value, pct, tone) =>
-  '<div class="meter ' + tone + '"><span>' + label + "</span><b>" + value +
+const stat = (label, value, pct, tone) =>
+  '<div class="stat ' + tone + '"><span>' + label + "</span><b>" + value +
   '</b><i style="--fill:' + Math.round(Math.min(1, pct) * 100) + '%"></i></div>';
+// the listener record reads like a character's stat sheet
 export function recordBody() {
-  const r = rank();
+  const r = rank(),
+    pct = Math.round(r.progress * 100);
   return (
-    '<div class="rank"><b class="lv">LV ' + r.level + "</b><strong>" + r.name + "</strong></div>" +
-    meter("收听", r.minutes + " 分", r.progress, "mint") +
-    meter("来信", rec.letters, rec.letters / 10, "rose") +
-    meter("声音", rec.voices, rec.voices / 10, "lemon") +
+    '<div class="stat-head"><img src="/art/desk-chart.svg" alt=""><div><small>收听分钟</small><b class="big">' +
+    r.minutes + '</b></div><span class="lv">LV ' + r.level + "</span></div>" +
+    '<p class="rank-name">「' + r.name + "」</p>" +
+    stat("升级", pct + "<small>/100</small>", pct / 100, "mint") +
+    stat("来信", rec.letters + "<small> 封</small>", rec.letters / 10, "rose") +
+    stat("声音", rec.voices + "<small> 段</small>", rec.voices / 10, "lemon") +
+    stat("夜晚", rec.days + "<small> 天</small>", rec.days / 30, "lav") +
     '<p class="next">' +
     (r.next ? "再听 " + r.next.left + " 分钟，升为「" + r.next.name + "」" : "已经是最高等级") +
     "</p>"
@@ -93,13 +98,13 @@ function refreshRecord() {
 // ---------- windows ----------
 const DESK = "mochi-desk";
 const layout = read(DESK, {});
-const titles = { memo: "台主便签", record: "收听记录" };
-const winIcons = { memo: "letter", record: "chart" };
+const titles = { memo: "台主便签", record: "收听记录", playlist: "选播" };
+const winIcons = { memo: "letter", record: "chart", playlist: "tape" };
 const canDrag = () => matchMedia("(min-width: 901px) and (pointer: fine)").matches;
 export function win(id, body, cls = "") {
   const at = layout[id] || {};
   return (
-    '<section class="win ' + cls + (at.min ? " min" : "") + '" data-win="' + id +
+    '<section class="win light ' + cls + (at.min ? " min" : "") + '" data-win="' + id +
     '" aria-label="' + titles[id] + '" style="--dx:' + (at.x || 0) + "px;--dy:" + (at.y || 0) +
     'px"><header class="win-bar"><img src="/art/desk-' + winIcons[id] +
     '.svg" alt=""><b>' + titles[id] +
@@ -119,6 +124,7 @@ actions.winMin = (id) => {
   $('[data-win="' + id + '"]')?.classList.add("min");
   renderChips();
 };
+actions.winToggle = (id) => (layout[id]?.min ? actions.winOpen(id) : actions.winMin(id));
 actions.winOpen = (id) => {
   layout[id] = { ...layout[id], min: false };
   persist();
@@ -218,12 +224,23 @@ export function renderIcons() {
   badges();
 }
 // the side widgets: the host's sticky note and the listener record
+let playlistHtml = '<p class="hint">调谐中…</p>';
 export function renderWidgets(notice) {
   const box = $("#widgets");
   if (!box) return;
   box.innerHTML =
     (notice ? win("memo", '<p class="memo">' + esc(notice) + "</p>", "memo-win") : "") +
-    win("record", recordBody(), "record-win");
+    win("record", recordBody(), "record-win") +
+    win(
+      "playlist",
+      '<div class="pl-head"><b>PLAYLIST</b><a href="/podcast">全部播客 ›</a></div><div data-playlist>' + playlistHtml + "</div>",
+      "playlist-win",
+    );
+}
+export function fillPlaylist(html) {
+  playlistHtml = html;
+  const box = $("[data-playlist]");
+  if (box) box.innerHTML = html;
 }
 const stamp = (x) => (x ? x.published || x.created || 0 : 0);
 export function seen(kind, items) {
@@ -263,19 +280,25 @@ export async function badges() {
 }
 
 // ---------- taskbar: chips for minimised windows, the day and level ----------
+// one tab per window, like any desktop's taskbar; the main window's tab is always lit
 export function renderChips() {
   const box = $("#chips");
   if (!box) return;
-  box.innerHTML = $("#widgets")?.offsetParent !== null
-    ? Object.keys(titles)
-        .filter((id) => layout[id]?.min && $('[data-win="' + id + '"]'))
-        .map(
-          (id) =>
-            '<button class="chip-win" data-action="winOpen" data-value="' + id + '"><img src="/art/desk-' +
-            winIcons[id] + '.svg" alt="">' + titles[id] + "</button>",
-        )
-        .join("")
-    : "";
+  const [name, ico] = apps[here()] || apps.none;
+  const tab = (id, label, icon, on, attrs) =>
+    "<" + (attrs ? "button" : "span") + ' class="chip-win' + (on ? " on" : "") + '"' + (attrs || "") +
+    '><img src="/art/desk-' + icon + '.svg" alt=""><span>' + label + "</span></" + (attrs ? "button" : "span") + ">";
+  box.innerHTML =
+    tab("app", name, ico, true) +
+    ($("#widgets")?.offsetParent !== null
+      ? Object.keys(titles)
+          .filter((id) => $('[data-win="' + id + '"]'))
+          .map((id) =>
+            tab(id, titles[id], winIcons[id], !layout[id]?.min,
+              ' data-action="winToggle" data-value="' + id + '" aria-pressed="' + !layout[id]?.min + '"'),
+          )
+          .join("")
+      : "");
 }
 export function renderTray() {
   const day = $("#day");
@@ -322,6 +345,7 @@ const startItems = () => {
 };
 // the main window's title bar names whichever app is open
 const apps = {
+  none: ["无信号", "tower"],
   home: ["收音机", "bin"],
   podcast: ["播客", "tape"],
   letters: ["投递箱", "letter"],
@@ -330,7 +354,7 @@ const apps = {
   admin: ["管理室", "chart"],
 };
 export function renderAppBar() {
-  const [name, icon] = apps[here()] || ["无信号", "tower"];
+  const [name, icon] = apps[here()] || apps.none;
   const bar = $("#appbar");
   if (!bar) return;
   bar.querySelector("img").src = "/art/desk-" + icon + ".svg";

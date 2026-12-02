@@ -31,7 +31,7 @@ import {
 import { dock, nudge, player, preview, signal, stop, tickClock } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
-import { closeStart, here, posted, renderAppBar, renderChips, renderIcons, renderWidgets, seen } from "./desk.js";
+import { closeStart, fillPlaylist, here, posted, renderAppBar, renderChips, renderIcons, renderWidgets, seen } from "./desk.js";
 let recorded,
   recordClock,
   routeVersion = 0;
@@ -81,14 +81,6 @@ function shell() {
 async function homepage() {
   const s = state.settings,
     live = state.live;
-  const episodes = await api("featured");
-  const picks = episodes.map(x => {
-    tracks.set(x.id, x);
-    return '<li class="home-pick"><img src="' + esc(x.cover || "/art/cover.svg") +
-      '" alt="" loading="lazy"><div><a href="/podcast?item=' + encodeURIComponent(x.id) + '">' +
-      esc(x.title) + '</a><p>' + day(x.published) + ' · ' + time(x.duration) +
-      '</p></div>' + playKey(x) + '</li>';
-  }).join("");
   return (
     '<div class="window home-window">' +
     homeScene() +
@@ -98,11 +90,35 @@ async function homepage() {
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
     '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
-    '<div class="scene-copy"><h1 class="sr" data-station-name>' + esc(s.name || "洋果子电波回收站") + "</h1></div>" +
-    '<section class="home-picks" aria-label="选播"><header class="shelf-head"><h2 class="shelf-title">选播</h2><a href="/podcast">全部播客 ›</a></header>' +
-    (picks ? "<ul>" + picks + "</ul>" : '<p class="hint">暂无选播</p>') +
-    "</section>"
+    '<div class="scene-copy"><h1 class="sr" data-station-name>' + esc(s.name || "洋果子电波回收站") + "</h1></div>"
   );
+}
+// the playlist widget: the host's picks, fetched again whenever you come home
+let featured = null;
+async function playlist(refresh) {
+  if (refresh || !featured)
+    try {
+      featured = await api("featured");
+    } catch {
+      featured ??= [];
+    }
+  featured.forEach((x) => tracks.set(x.id, x));
+  fillPlaylist(
+    featured.length
+      ? '<ul class="pl">' +
+          featured
+            .map(
+              (x) =>
+                '<li class="home-pick pl-row"><button class="pl-play" data-action="track" data-value="' + esc(x.id) + '">' +
+                icon("play") + icon("pause") + '<span class="sr"><span data-track-state>播放</span> ' + esc(x.title) +
+                '</span></button><div class="pl-meta"><a href="/podcast?item=' + encodeURIComponent(x.id) + '">' + esc(x.title) +
+                "</a><small>" + day(x.published) + "</small></div><time>" + time(x.duration) + "</time></li>",
+            )
+            .join("") +
+          "</ul>"
+      : '<p class="hint">暂无选播</p>',
+  );
+  signal();
 }
 const playKey = (x) =>
   '<button class="key play" data-action="track" data-value="' +
@@ -261,6 +277,7 @@ async function render() {
   renderAppBar();
   renderIcons();
   renderWidgets(state.settings.notice);
+  playlist(k === "home");
   $("#app").setAttribute("aria-busy", "true");
   if ($("#app").dataset.page !== k)
     $("#app").innerHTML = '<p class="tuning" role="status">正在调谐…</p>';
