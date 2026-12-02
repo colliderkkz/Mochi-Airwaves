@@ -93,7 +93,7 @@ export const time = (n) =>
 export const icon = (name) =>
   `<svg class="i" aria-hidden="true"><use href="/art/icons.svg#${name}"/></svg>`;
 export const head = (k, aside = "", art = "") =>
-  `<header class="channel-head">${art}<div class="channel-copy"><p class="freq">FM ${channels[k].freq}</p><h1>${channels[k].name}</h1><p>${channels[k].desc}</p></div>${aside}</header>`;
+  `<header class="channel-head">${art}<div class="channel-copy"><h1>${channels[k].name}</h1><p>${channels[k].desc}</p></div>${aside}</header>`;
 export const button = (label, action, value = "", cls = "key") =>
   `<button class="${cls}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
 export const field = (label, name, value = "", required = false) =>
