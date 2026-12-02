@@ -70,9 +70,7 @@ function signal() {
         : el.ended
           ? "这一面播完了"
           : "唱针已抬起，暂停中"
-      : first
-        ? "从唱片架上挑一段声音。"
-        : "还没有公开的声音投稿。";
+      : "";
     deck.querySelector("[data-disc-time]").textContent = voice
       ? time(el.currentTime) + " / " + time(el.duration)
       : "";
@@ -120,7 +118,7 @@ function dock() {
         ? "FM " + channels[kind].freq + " · " + channels[kind].name
         : "本地试听") +
     '</small><b class="lcd-line"><span>' +
-    (loaded ? esc(player.title) : "挑一盘磁带，开始今晚的收听") +
+    (loaded ? esc(player.title) : "待机中") +
     "</span></b></div>" +
     (loaded
       ? '<div class="seek"><span id="elapsed">0:00</span><input id="seek" aria-label="播放进度" type="range" step=".1" value="0"><span id="duration">0:00</span></div>' +
@@ -132,7 +130,7 @@ function dock() {
         icon("close") +
         "</button>"
       : "") +
-    '<div class="tray"><a class="on-air-tag" href="/">ON AIR</a><time id="clock">' +
+    '<div class="tray"><a class="on-air-tag" href="/">ON AIR</a><button class="tray-key" data-action="keys" aria-label="按键表"><kbd>?</kbd></button><time id="clock">' +
     clockText() +
     "</time></div>";
   // long titles scroll across the LCD, ping-pong, a few pixels at a time

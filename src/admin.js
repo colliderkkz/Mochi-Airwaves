@@ -158,7 +158,7 @@ export async function admin() {
     content =
       '<form class="form narrow" data-form="settings">' +
       field("电台名称", "name", s.name, true) +
-      area("简介 · 显示在首页收音机旁", "intro", s.intro, true) +
+      area("简介 · 用作 RSS 订阅描述", "intro", s.intro, true) +
       area("台主留言 · 显示在首页，可留空", "notice", s.notice) +
       '<button class="key primary">保存设置</button></form>';
   }

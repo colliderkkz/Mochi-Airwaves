@@ -99,12 +99,12 @@ async function homepage() {
     '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
     '<div class="home-below"><div class="scene-copy"><h1 class="sr" data-station-name>' +
     esc(s.name || "洋果子电波回收站") +
-    '</h1><p class="intro">' + esc(s.intro) + '</p>' +
+    '</h1>' +
     (s.notice
       ? '<aside class="memo" aria-label="台主留言"><p>' + esc(s.notice) + "</p></aside>"
       : "") +
     '</div><section class="guide home-picks window"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
-    (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂未选播节目。</p>') +
+    (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂无选播</p>') +
     "</section></div>"
   );
 }
@@ -208,7 +208,7 @@ async function collection(k) {
       ) +
       (data.length
         ? '<ol class="tapes">' + data.map((x, i) => tape(x, n(i))).join("") + "</ol>"
-        : empty("第一卷磁带还在录制中。节目发布后会出现在这里。")) +
+        : empty("还没有节目")) +
       pager(result)
     );
   if (k === "voice")
@@ -220,7 +220,7 @@ async function collection(k) {
       " 张</small></h2>" +
       (data.length
         ? '<ol class="sleeves">' + data.map((x, i) => sleeve(x, n(i))).join("") + "</ol>"
-        : empty("唱片架上还空着。录一段声音，成为第一张唱片吧。")) +
+        : empty("唱片架还空着")) +
       pager(result)
     );
   return (
@@ -247,8 +247,8 @@ async function collection(k) {
       ? '<div class="letters">' + data.map(letter).join("") + "</div>"
       : empty(
           filter !== "全部"
-            ? "这个分类里还没有公开来信。"
-            : "信箱还空着。台主读过并采纳的来信会出现在这里。",
+            ? "这个分类还没有来信"
+            : "信箱还空着",
         )) +
     pager(result)
   );
@@ -268,13 +268,13 @@ async function render() {
     let html;
     if (k === "home" && new URLSearchParams(location.search).has("archive")) {
       const result = await api("archive?page=" + currentPage());
-      html = '<header class="channel-head"><div class="channel-copy"><h1>往期直播</h1><p>在 X Space 播出过的夜晚。</p></div></header>' +
+      html = '<header class="channel-head"><div class="channel-copy"><h1>往期直播</h1></div></header>' +
         (result.items.length
           ? '<div class="shows">' + result.items.map(x => '<article class="show"><p class="meta">' + day(x.started) + ' ' + clock(x.started) + '</p><h2>' + esc(x.title) + '</h2>' +
             (x.description ? '<p>' + esc(x.description) + '</p>' : '') +
             (x.replay ? '<a class="key small" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
             '</article>').join("") + '</div>'
-          : empty("尚无公开的往期直播。")) + pager(result);
+          : empty("还没有往期直播")) + pager(result);
     } else if (k === "home") html = await homepage();
     else if (k === "admin") html = await admin();
     else if (channels[k]) html = await collection(k);

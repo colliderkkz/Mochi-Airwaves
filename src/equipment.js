@@ -14,7 +14,6 @@ export function receiver() {
 const spots = [
   { tip: "投递箱", href: "/letters", label: "桌上的信：去投递箱", box: [91, 148, 32, 28] },
   { tip: "播客", href: "/podcast", label: "一摞磁带：去播客", box: [266, 145, 37, 23] },
-  { tip: "往期直播", href: "/?archive=1", label: "电视塔：看往期直播", box: [116, 52, 18, 46] },
   { tip: "开关台灯", action: "lamp", label: "台灯开关", box: [32, 100, 40, 66] },
   { tip: "续一杯", action: "mug", label: "马克杯：续一杯热可可", box: [307, 147, 21, 21] },
   { tip: "许个愿", action: "wish", label: "月亮：许个愿", box: [254, 26, 24, 24] },
@@ -47,7 +46,7 @@ export function turntable(first) {
   </div>
   <div class="phono-readout window titled" data-title="33 RPM">
     <h2 data-disc-title>${esc(first?.title || (first ? "听众的声音" : "唱盘还空着"))}</h2>
-    <p class="disc-state" data-disc-state>${first ? "从唱片架上挑一段声音。" : "还没有公开的声音投稿。"}</p>
+    <p class="disc-state" data-disc-state></p>
     <p class="disc-time" data-disc-time></p>
     ${first ? button("播放唱片", "disc", first.id, "key primary") : ""}
   </div>

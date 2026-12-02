@@ -10,9 +10,9 @@ export const esc = (v) =>
 // Each page is a frequency on the station dial.
 export const channels = {
   home: { name: "收音机", freq: "87.5" },
-  podcast: { name: "播客", freq: "89.1", desc: "翻一翻录好的旧电波，随时收听。" },
-  letters: { name: "投递箱", freq: "94.3", desc: "把碎碎念和想问的事，写成一封信寄来。" },
-  voice: { name: "留声机", freq: "98.0", desc: "留下一段声音，放上唱盘慢慢转。" },
+  podcast: { name: "播客", freq: "89.1" },
+  letters: { name: "投递箱", freq: "94.3" },
+  voice: { name: "留声机", freq: "98.0" },
 };
 export const state = {
   settings: {
@@ -93,7 +93,7 @@ export const time = (n) =>
 export const icon = (name) =>
   `<svg class="i" aria-hidden="true"><use href="/art/icons.svg#${name}"/></svg>`;
 export const head = (k, aside = "", art = "") =>
-  `<header class="channel-head">${art}<div class="channel-copy"><h1>${channels[k].name}</h1><p>${channels[k].desc}</p></div>${aside}</header>`;
+  `<header class="channel-head">${art}<div class="channel-copy"><h1>${channels[k].name}</h1></div>${aside}</header>`;
 export const button = (label, action, value = "", cls = "key") =>
   `<button class="${cls}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
 export const field = (label, name, value = "", required = false) =>
