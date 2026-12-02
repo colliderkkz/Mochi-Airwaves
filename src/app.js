@@ -31,7 +31,7 @@ import {
 import { dock, nudge, player, preview, signal, stop, tickClock } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
-import { badges, closeStart, desktop, posted, recordBody, renderChips, seen, win } from "./desk.js";
+import { closeStart, here, posted, renderAppBar, renderChips, renderIcons, renderWidgets, seen } from "./desk.js";
 let recorded,
   recordClock,
   routeVersion = 0;
@@ -90,7 +90,7 @@ async function homepage() {
       '</p></div>' + playKey(x) + '</li>';
   }).join("");
   return (
-    '<div class="window titled home-window" data-title="' + (live ? "ON AIR · FM " : "FM ") + channels.home.freq + '">' +
+    '<div class="window home-window">' +
     homeScene() +
     '<section class="space-signal' + (live ? " live" : "") + '" aria-label="直播状态"><p class="status"><i class="lamp' + (live ? " on" : "") + '"></i>' +
     (live ? '正在播出 · ' + clock(live.started) + ' 开始</p><h2>' + esc(live.title) + '</h2>' +
@@ -98,19 +98,10 @@ async function homepage() {
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
     '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
-    '<div class="desk">' + desktop() + '<div class="desk-wins"><div class="scene-copy"><h1 class="sr" data-station-name>' +
-    esc(s.name || "洋果子电波回收站") +
-    '</h1>' +
-    (s.notice ? win("memo", '<p class="memo">' + esc(s.notice) + "</p>", "memo-win") : "") +
-    win("record", recordBody(), "record-win") +
-    '</div>' +
-    win(
-      "picks",
-      '<div class="picks-head"><a href="/podcast">全部播客 ›</a></div>' +
-        (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂无选播</p>'),
-      "home-picks",
-    ) +
-    "</div></div>"
+    '<div class="scene-copy"><h1 class="sr" data-station-name>' + esc(s.name || "洋果子电波回收站") + "</h1></div>" +
+    '<section class="home-picks" aria-label="选播"><header class="shelf-head"><h2 class="shelf-title">选播</h2><a href="/podcast">全部播客 ›</a></header>' +
+    (picks ? "<ul>" + picks + "</ul>" : '<p class="hint">暂无选播</p>') +
+    "</section>"
   );
 }
 const playKey = (x) =>
@@ -266,11 +257,16 @@ async function render() {
   shell();
   closeStart();
   document.body.dataset.page = k;
+  document.body.classList.toggle("on-home", here() === "home");
+  renderAppBar();
+  renderIcons();
+  renderWidgets(state.settings.notice);
   $("#app").setAttribute("aria-busy", "true");
   if ($("#app").dataset.page !== k)
     $("#app").innerHTML = '<p class="tuning" role="status">正在调谐…</p>';
   const fresh = $("#app").dataset.page !== k;
   $("#app").dataset.page = k;
+  $("#app").scrollTop = 0;
   try {
     let html;
     if (k === "home" && new URLSearchParams(location.search).has("archive")) {
@@ -294,7 +290,6 @@ async function render() {
       signal();
       fitSpots();
       renderChips();
-      if (k === "home") badges();
       $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   } catch (err) {

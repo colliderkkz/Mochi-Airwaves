@@ -19,11 +19,24 @@
       >
       <nav id="nav" aria-label="频道"></nav>
       <div id="identity"></div>
+      <span class="sys" aria-hidden="true"><i class="bars"><b></b><b></b><b></b><b></b></i><i class="batt" id="batt"></i></span>
     </header>
     <div id="connection" role="status" hidden></div>
-    <main id="app"><p class="tuning" role="status">正在调谐…</p></main>
-    <footer class="foot">
-    </footer>
+    <div class="os">
+      <div id="icons" class="desk-icons" role="group" aria-label="桌面"></div>
+      <section class="win app-win" aria-labelledby="apptitle">
+        <header class="win-bar app-bar" id="appbar">
+          <button class="app-back" data-action="home" aria-label="回到主屏">‹</button>
+          <img src="/art/desk-bin.svg" alt="" /><b id="apptitle"></b>
+          <span class="win-btns"
+            ><button class="win-btn" data-action="home" aria-label="最小化">_</button
+            ><button class="win-btn" data-action="home" aria-label="关闭">×</button></span
+          >
+        </header>
+        <main id="app"><p class="tuning" role="status">正在调谐…</p></main>
+      </section>
+      <aside id="widgets" aria-label="小组件"></aside>
+    </div>
     <audio id="audio" preload="none"></audio>
     <aside id="dock" aria-label="播放器" hidden></aside>
     <nav id="start" class="start-menu" aria-label="开始菜单" hidden></nav>

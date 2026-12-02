@@ -1182,22 +1182,7 @@ dialog {
   color: var(--rose);
 }
 
-/* ===== The desk under the room: icons on the left, windows you can move ===== */
-.desk {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 300px) minmax(0, 1fr);
-  align-items: start;
-  gap: 28px;
-  max-width: calc(var(--px) * 384 + 16px);
-  margin: 40px auto 0;
-}
-.desk-wins {
-  display: contents;
-}
-.desk .scene-copy {
-  display: grid;
-  gap: 28px;
-}
+/* ===== Desktop icons, badges and windows ===== */
 .desk-icons {
   display: grid;
   gap: 14px;
@@ -3047,23 +3032,6 @@ body.dock-visible #toast {
   }
 }
 @media (max-width: 900px) {
-  .desk {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-  .desk-icons {
-    grid-auto-flow: column;
-    justify-content: space-between;
-    gap: 4px;
-  }
-  .desk-icon {
-    width: 68px;
-  }
-  .desk-icon .ico,
-  .desk-icon img {
-    width: 40px;
-    height: 40px;
-  }
   /* on touch layouts windows stay put and always open */
   .win {
     transform: none;
@@ -3173,9 +3141,6 @@ body.dock-visible #toast {
   .home-picks ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px 14px;
-  }
-  .desk {
-    margin-top: 28px;
   }
   .start-key span {
     display: none;
@@ -3373,6 +3338,307 @@ body.dock-visible #toast {
   }
 }
 
+/* ===== The OS: a computer on wide screens, a phone in your hand ===== */
+.sys,
+.app-back,
+.phone-only {
+  display: none !important;
+}
+.desk-icon[aria-current] .name {
+  background: var(--rim);
+}
+.app-win {
+  transform: none;
+  --px: 2px;
+}
+.app-bar {
+  min-height: 34px;
+  cursor: default !important;
+  touch-action: auto;
+}
+.app-win.at-home .win-btns {
+  visibility: hidden;
+}
+body.on-air .app-win.at-home .app-bar b::after {
+  content: "ON AIR";
+  margin-left: 10px;
+  padding: 3px 6px 2px;
+  background: var(--magenta);
+  font: 8px/1 var(--pixel);
+  vertical-align: 2px;
+  box-shadow: 0 0 0 2px var(--edge);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+.home-window {
+  width: 100%;
+  max-width: calc(var(--px) * 384 + 16px);
+}
+.shelf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 36px 0 14px;
+}
+.shelf-head .shelf-title {
+  margin: 0;
+}
+.shelf-head a {
+  color: var(--muted);
+  font-size: 13px;
+}
+.shelf-head a:hover {
+  color: var(--rose);
+}
+@media (min-width: 901px) {
+  body {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .os {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr) minmax(220px, 280px);
+    gap: 24px;
+    width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
+    padding: 30px 24px 100px;
+  }
+  body[data-page="admin"] .os {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  body[data-page="admin"] #widgets {
+    display: none;
+  }
+  #icons {
+    align-content: start;
+    gap: 4px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  #icons .desk-icon {
+    width: 80px;
+  }
+  .app-win {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .app-win #app {
+    flex: 1;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 22px 20px 36px;
+    overflow-y: auto;
+    scrollbar-color: var(--rim) var(--well);
+  }
+  #widgets {
+    display: grid;
+    align-content: start;
+    gap: 30px;
+    min-height: 0;
+  }
+  .foot {
+    display: none;
+  }
+}
+@media (min-width: 1720px) {
+  .app-win {
+    --px: 3px;
+  }
+}
+@media (max-width: 900px) {
+  .pc-only,
+  #nav {
+    display: none !important;
+  }
+  .phone-only {
+    display: grid !important;
+  }
+  /* the header becomes the phone's status bar */
+  .top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: none;
+    gap: 12px;
+    padding: 6px max(14px, env(safe-area-inset-left)) 8px;
+  }
+  .brand,
+  #identity,
+  #nav {
+    grid-area: auto;
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+  }
+  .brand b {
+    font-size: 14px;
+  }
+  .sys {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+  }
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+  }
+  .bars b {
+    width: 3px;
+    height: 4px;
+    background: var(--lav-lo);
+  }
+  .bars b:nth-child(2) {
+    height: 6px;
+  }
+  .bars b:nth-child(3) {
+    height: 9px;
+  }
+  .bars b:nth-child(4) {
+    height: 12px;
+  }
+  body.dock-visible .bars b:nth-child(-n + 2),
+  body.playing .bars b {
+    background: var(--mint);
+  }
+  .batt {
+    position: relative;
+    width: 24px;
+    height: 12px;
+    padding: 2px;
+    background: linear-gradient(90deg, var(--mint) calc(var(--charge, 0.5) * 100%), transparent 0) content-box;
+    box-shadow: 0 0 0 2px var(--lav);
+  }
+  .batt::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    right: -6px;
+    width: 2px;
+    height: 4px;
+    background: var(--lav);
+  }
+  #connection {
+    top: 48px;
+  }
+  .os {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 18px 14px 28px;
+  }
+  /* home screen: the room widget, the app grid, then the widgets */
+  body.on-home .app-win,
+  body.on-home #app {
+    display: contents;
+  }
+  body.on-home .app-bar {
+    display: none;
+  }
+  body.on-home #icons {
+    order: 1;
+  }
+  body.on-home #widgets {
+    order: 2;
+  }
+  body.on-home .home-picks {
+    order: 3;
+  }
+  body.on-home .home-window {
+    margin: 0;
+    padding: 6px;
+  }
+  body.on-home .shelf-head {
+    margin-top: 0;
+  }
+  body:not(.on-home) #icons,
+  body:not(.on-home) #widgets {
+    display: none;
+  }
+  #widgets {
+    display: grid;
+    gap: 24px;
+  }
+  #icons {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px 6px;
+  }
+  #icons .desk-icon {
+    width: auto;
+    padding: 0;
+    font-size: 12px;
+  }
+  #icons .ico {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    background:
+      linear-gradient(#ffffff33 0 3px, transparent 3px),
+      var(--tile, var(--rim));
+    box-shadow:
+      0 -2px 0 0 var(--edge),
+      -2px 0 0 0 var(--edge),
+      2px 0 0 0 var(--edge),
+      0 2px 0 0 var(--edge),
+      inset 0 -4px 0 #0003,
+      0 4px 0 0 #07061a99;
+  }
+  #icons img {
+    width: 36px;
+    height: 36px;
+  }
+  #icons [data-icon="podcast"] { --tile: #b9658a; }
+  #icons [data-icon="letters"] { --tile: #c98c6a; }
+  #icons [data-icon="voice"] { --tile: #5b4d9c; }
+  #icons [data-icon="archive"] { --tile: #3d6f8f; }
+  #icons [data-icon="record"] { --tile: #3e7d6c; }
+  #icons [data-icon="lamp"] { --tile: #8c6a3a; }
+  #icons [data-icon="rss"] { --tile: #7d3550; }
+  #icons .desk-icon:active .ico {
+    translate: 0 3px;
+  }
+  /* any other app opens full screen, with a back key */
+  .app-win #app {
+    max-width: none;
+    padding: 18px 14px 32px;
+  }
+  .app-bar {
+    position: sticky;
+    top: 42px;
+    z-index: 15;
+  }
+  .app-back {
+    display: grid !important;
+    place-items: center;
+    width: 28px;
+    height: 24px;
+    margin-right: 2px;
+    padding: 0 0 3px;
+    border: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 700 20px/1 var(--sans);
+    box-shadow:
+      inset 0 -2px 0 var(--paper-line),
+      0 0 0 2px var(--edge);
+  }
+  .app-back:active {
+    translate: 0 2px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #app.arrive > *,
   #app.arrive::before,
@@ -3384,6 +3650,7 @@ body.dock-visible #toast {
   .badge,
   .win.opening,
   .start-menu,
+  body.on-air .app-win.at-home .app-bar b::after,
   .lcd-line.long span,
   .on-air-tag,
   .notes b,

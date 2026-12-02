@@ -93,8 +93,8 @@ function refreshRecord() {
 // ---------- windows ----------
 const DESK = "mochi-desk";
 const layout = read(DESK, {});
-const titles = { memo: "台主便签", record: "收听记录", picks: "频道表" };
-const winIcons = { memo: "letter", record: "chart", picks: "tape" };
+const titles = { memo: "台主便签", record: "收听记录" };
+const winIcons = { memo: "letter", record: "chart" };
 const canDrag = () => matchMedia("(min-width: 901px) and (pointer: fine)").matches;
 export function win(id, body, cls = "") {
   const at = layout[id] || {};
@@ -122,10 +122,11 @@ actions.winMin = (id) => {
 actions.winOpen = (id) => {
   layout[id] = { ...layout[id], min: false };
   persist();
-  if (path() !== "home" || new URLSearchParams(location.search).has("archive")) return go("/");
   const w = $('[data-win="' + id + '"]');
   if (!w) return;
   w.classList.remove("min");
+  // widgets live on the phone's home screen, and beside the window on a computer
+  if (!w.offsetParent) return go("/");
   w.classList.remove("opening");
   void w.offsetWidth;
   w.classList.add("opening");
@@ -137,7 +138,7 @@ actions.winOpen = (id) => {
 // drag a window by its title bar; double-click the bar to put it back
 let drag = null;
 document.addEventListener("pointerdown", (e) => {
-  const w = e.target.closest?.(".win");
+  const w = e.target.closest?.(".win[data-win]");
   if (!w) return;
   raise(w);
   const bar = e.target.closest(".win-bar");
@@ -173,7 +174,7 @@ const drop = () => {
 document.addEventListener("pointerup", drop);
 document.addEventListener("pointercancel", drop);
 document.addEventListener("dblclick", (e) => {
-  const bar = e.target.closest?.(".win-bar");
+  const bar = e.target.closest?.(".win[data-win] .win-bar");
   if (!bar || e.target.closest("button")) return;
   const w = bar.closest(".win");
   layout[w.dataset.win] = { ...layout[w.dataset.win], x: 0, y: 0 };
@@ -185,28 +186,44 @@ document.addEventListener("dblclick", (e) => {
 // ---------- desktop icons with "!" for anything new since you last looked ----------
 const SEEN = "mochi-seen",
   LATEST = "mochi-latest";
+// pc: icons down the left of the screen; phone: the home screen's app grid
 const deskIcons = [
+  { id: "home", label: "回收站", icon: "bin", href: "/", only: "pc" },
   { id: "podcast", label: "播客", icon: "tape", href: "/podcast" },
   { id: "letters", label: "投递箱", icon: "letter", href: "/letters" },
   { id: "voice", label: "留声机", icon: "disc", href: "/voice" },
   { id: "archive", label: "往期直播", icon: "tower", href: "/?archive=1" },
   { id: "record", label: "收听记录", icon: "chart", action: "winOpen" },
+  { id: "lamp", label: "台灯", icon: "lamp", action: "lamp", only: "phone" },
+  { id: "rss", label: "订阅", icon: "rss", href: "/api/feed.xml" },
 ];
-export function desktop() {
-  return (
-    '<nav class="desk-icons" aria-label="桌面">' +
-    deskIcons
-      .map((x) => {
-        const inner =
-          '<span class="ico"><img src="/art/desk-' + x.icon + '.svg" alt=""><i class="badge" hidden>!</i></span><span class="name">' +
-          x.label + "</span>";
-        return x.href
-          ? '<a class="desk-icon" data-icon="' + x.id + '" href="' + x.href + '">' + inner + "</a>"
-          : '<button class="desk-icon" data-icon="' + x.id + '" data-action="' + x.action + '" data-value="' + x.id + '">' + inner + "</button>";
-      })
-      .join("") +
-    "</nav>"
-  );
+export const here = () =>
+  path() === "home" && new URLSearchParams(location.search).has("archive") ? "archive" : path();
+export function renderIcons() {
+  const box = $("#icons");
+  if (!box) return;
+  const at = here();
+  box.innerHTML = deskIcons
+    .map((x) => {
+      const inner =
+        '<span class="ico"><img src="/art/desk-' + x.icon + '.svg" alt=""><i class="badge" hidden>!</i></span><span class="name">' +
+        x.label + "</span>";
+      const cls = 'class="desk-icon' + (x.only ? " " + x.only + "-only" : "") + '" data-icon="' + x.id + '"';
+      return x.href
+        ? "<a " + cls + ' href="' + x.href + '"' + (x.id === at ? ' aria-current="page"' : "") +
+            (x.id === "rss" ? ' target="_blank" rel="noopener"' : "") + ">" + inner + "</a>"
+        : "<button " + cls + ' data-action="' + x.action + '" data-value="' + x.id + '">' + inner + "</button>";
+    })
+    .join("");
+  badges();
+}
+// the side widgets: the host's sticky note and the listener record
+export function renderWidgets(notice) {
+  const box = $("#widgets");
+  if (!box) return;
+  box.innerHTML =
+    (notice ? win("memo", '<p class="memo">' + esc(notice) + "</p>", "memo-win") : "") +
+    win("record", recordBody(), "record-win");
 }
 const stamp = (x) => (x ? x.published || x.created || 0 : 0);
 export function seen(kind, items) {
@@ -249,8 +266,7 @@ export async function badges() {
 export function renderChips() {
   const box = $("#chips");
   if (!box) return;
-  const home = path() === "home" && !!$(".desk");
-  box.innerHTML = home
+  box.innerHTML = $("#widgets")?.offsetParent !== null
     ? Object.keys(titles)
         .filter((id) => layout[id]?.min && $('[data-win="' + id + '"]'))
         .map(
@@ -267,6 +283,13 @@ export function renderTray() {
     const r = rank();
     day.textContent = "DAY " + rec.days;
     day.title = "第 " + rec.days + " 天 · LV " + r.level + " " + r.name;
+  }
+  // the phone's battery is your progress to the next level
+  const batt = $("#batt");
+  if (batt) {
+    const r = rank();
+    batt.style.setProperty("--charge", Math.max(0.12, r.progress));
+    batt.title = "LV " + r.level + " " + r.name;
   }
 }
 
@@ -297,6 +320,25 @@ const startItems = () => {
     "</div>"
   );
 };
+// the main window's title bar names whichever app is open
+const apps = {
+  home: ["收音机", "bin"],
+  podcast: ["播客", "tape"],
+  letters: ["投递箱", "letter"],
+  voice: ["留声机", "disc"],
+  archive: ["往期直播", "tower"],
+  admin: ["管理室", "chart"],
+};
+export function renderAppBar() {
+  const [name, icon] = apps[here()] || ["无信号", "tower"];
+  const bar = $("#appbar");
+  if (!bar) return;
+  bar.querySelector("img").src = "/art/desk-" + icon + ".svg";
+  bar.querySelector("b").textContent =
+    here() === "home" ? (state.settings.name || "洋果子电波回收站") + " · FM " + channels.home.freq : name;
+  bar.closest(".app-win").classList.toggle("at-home", here() === "home");
+}
+actions.home = () => go("/");
 export function closeStart() {
   const m = $("#start");
   if (!m || m.hidden) return;
