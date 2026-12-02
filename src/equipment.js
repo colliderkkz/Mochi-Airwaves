@@ -6,16 +6,9 @@ export function receiver() {
   return `<figure class="receiver" aria-label="收音机">
   <img class="px-art" src="/art/radio.svg" alt="粉色手提收音机，左侧圆形扬声器，右侧调频刻度和两个旋钮">
   <i class="pilot"></i><i class="needle"></i>
-  <span class="lcd" aria-hidden="true"><b data-lcd>${channels.home.freq}</b>${meter(8, "lcd-meter")}</span>
+  <span class="lcd" aria-hidden="true"><b data-lcd>${channels.home.freq}</b></span>
   <button class="radio-key" data-action="toggle" aria-label="收音机播放键"></button>
 </figure>`;
-}
-export function meter(n = 32, cls = "meter") {
-  return (
-    `<span class="${cls}" aria-hidden="true">` +
-    "<i></i>".repeat(n) +
-    "</span>"
-  );
 }
 export function homeScene() {
   return `<section class="scene home-scene"><div class="room"><div class="canvas">

@@ -9,11 +9,18 @@
 ## 运行回归测试
 
 1. 完成 `npm ci`，运行 `npm run dev:test`，保持测试站点运行。
-2. 从 [LiveKit Server 官方发行版](https://github.com/livekit/livekit/releases) 取得适合系统的可执行文件，另开终端运行 `livekit-server --dev --bind 127.0.0.1 --node-ip 127.0.0.1`。测试默认连接 7880 端口，使用该服务的公开本地开发凭据。测试配置文件由脚本在本机生成。
-3. 执行 `npm test`。浏览器使用虚拟麦克风，经真实的本地 WebRTC 服务发布和接收音轨。测试会在测试数据库留下历史场次和审核记录。不要用这一实例保存重要内容。
-4. 执行 `npm run build` 检查 Worker 与静态资源构建。桌面和移动端测试截图在 `.local/desktop.png`、`.local/mobile.png`。
+2. 执行 npm test。回归站使用独立本地数据库、私有存储 HTTP 模拟和 Chromium 虚拟麦克风；外链测试只检查地址，不连接 X。
+3. 执行 npm run build 和 npx cf deploy --dry-run 检查打包与绑定。云端私有桶验收与上线审批见 README。
 
-## 本次验证
+## X Spaces 验收 · 2026-12-02
+
+在 Windows 和 Chromium 上运行完整本地回归。20 项通过，覆盖后台发布、编辑、重复开播冲突、结束、非管理员拒绝、更换可见性、添加和撤去回放、非法地址、自动过期、旧 /live 跳转，以及超过 100 场的档案分页。限制投稿原来在直播测试中验证，现为独立用例。录音、上传、匿名审核、撤回、Supabase 协议与额度模拟、跨页播放、X 模拟授权及注销继续通过。
+
+已检查桌面 1280×850 与手机 390×844 的待机、开播两种状态。四张完整页面截图见[截图索引](screenshots/README.md)。设置环境变量 MOCHI_CAPTURE_HOME=1 后运行完整回归可更新截图。默认保存到 .local。
+
+生产构建与 cf deploy --dry-run 均通过。预检列出 DB、API_LIMIT、ASSETS，压缩后 Worker 131.12 KiB。本轮仅在本地应用 0006_spaces.sql。测试使用示例 Space 链接，不访问第三方或验证某场实际回放的可用性。
+
+## 历史验收 · 第一轮优化前
 
 第一轮优化前，原有七组自动测试均已在 Windows、Chromium、Cloudflare 本地模拟器和 LiveKit Server 1.13.11 上通过。
 
@@ -40,7 +47,7 @@
 
 **截图验收**沿用 Chromium 和本地 LiveKit。以独立的台主、听众会话分别操作，检查 1280×850 和 390×844 两种视口。测试还检查了 375px 宽度。每张截图前检查页面无横向溢出；手机播放器在页面底部占用独立空间。录音采用浏览器测试麦克风，直播频谱从经过 WebRTC 的音轨读取。
 
-运行试听站与本地 LiveKit 后，执行 `node scripts/capture-studio.mjs` 可重建[截图](screenshots/README.md)。脚本仅连接 5180 的试听站，会加入试听样带与来信，开启并结束一场测试直播，保留历史记录。独立的 5179 回归站继续用于 `npm test`。
+运行试听站后，执行 `node scripts/capture-studio.mjs` 可重建[截图](screenshots/README.md)。脚本仅连接 5180 的试听站，会加入试听样带与来信，发布并结束一场本地测试电波，保留历史记录。独立的 5179 回归站继续用于 `npm test`。
 
 ## 第二轮视觉设计
 
@@ -50,25 +57,7 @@
 - 回归测试只更新了随结构变化的选择器（频道入口、站名位置、置顶留言和唱片机类名），断言内容不变，**11/11 通过**。`npm run build` 通过。
 - `node scripts/capture-studio.mjs` 增加了投递动画与三个空状态，重建了全部截图。
 
-### 在 Intel Mac 上运行本地 LiveKit
-
-LiveKit 官方发行版没有 macOS 可执行文件，Homebrew 也只提供 Apple Silicon 版本。可以在被 Git 忽略的 `.local/tools` 中自行编译：
-
-```sh
-mkdir -p .local/tools && cd .local/tools
-curl -sLO https://go.dev/dl/$(curl -s 'https://go.dev/VERSION?m=text' | head -1).darwin-amd64.tar.gz && tar xzf go*.tar.gz
-git clone --depth 1 --branch v1.13.11 https://github.com/livekit/livekit lk-src
-cd lk-src && ../go/bin/go build -o ../livekit-server ./cmd/server && cd ../../..
-.local/tools/livekit-server --dev --bind 127.0.0.1 --node-ip 127.0.0.1
-```
-
-Apple Silicon 可以直接 `brew install livekit`。
-
-## 上线前待验证
-
-尚未使用真实 X 应用和账号完成授权，尚未部署到远端 Cloudflare 或连接正式 LiveKit 项目。正式域名、OAuth 回调白名单、真实私有媒体桶访问、LiveKit 签名 webhook 投递和跨公网 WebRTC/TURN 需要在部署后实测。桌面与移动视口均在 Chromium 检查，手机系统麦克风权限、锁屏和蓝牙音频仍需 iOS/Android 真机验收。
-
-## 免费架构验收 · 2026-12-01
+## 历史记录 · 免费架构验收 · 2026-12-01
 
 检查点 `checkpoint/mochi-before-free`（2fe7aa1），改造分支 `codex/free-architecture`。Windows、Chrome、cf 本地模拟器与 LiveKit Server 1.13.11 执行 `npm test`，原 13 项和新增 6 项合计 **19/19 通过**。生产构建及 `cf deploy --dry-run` 成功，产物绑定仅有 STUDIO、DB、API_LIMIT 和 ASSETS。LiveKit 客户端仍有大于 500 kB 的分块提示。
 

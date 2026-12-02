@@ -11,6 +11,7 @@ import {
   pager,
   channels,
   day,
+  date,
   empty,
   esc,
   field,
@@ -26,10 +27,9 @@ import {
   toast,
   tracks,
 } from "./ui.js";
-import { endShow, player, preview, signal, stop } from "./player.js";
+import { player, preview, signal, stop } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
-import { connectChat, leaveChat, livePage } from "./chat.js";
 let recorded,
   recordClock,
   routeVersion = 0;
@@ -57,7 +57,6 @@ function shell() {
           channels[k].freq +
           "</small>" +
           channels[k].name +
-          (k === "live" ? '<i class="air-dot" title="直播中"></i>' : "") +
           "</a>",
       )
       .join("") +
@@ -75,7 +74,7 @@ function shell() {
 function homepage() {
   const s = state.settings,
     live = state.live;
-  const rows = ["podcast", "live", "letters", "voice"]
+  const rows = ["podcast", "letters", "voice"]
     .map(
       (k) =>
         '<a class="channel" href="/' +
@@ -85,16 +84,18 @@ function homepage() {
         "</span><b>" +
         channels[k].name +
         "</b><span>" +
-        (k === "live"
-          ? live
-            ? '<em class="on">正在播出 · ' + esc(live.title) + "</em>"
-            : "今晚还没有开播。台主开麦时，这里会亮起来。"
-          : channels[k].desc) +
+        channels[k].desc +
         "</span></a>",
     )
     .join("");
   return (
     homeScene() +
+    '<section class="space-signal" aria-label="直播状态"><p class="status"><i class="lamp"></i>' +
+    (live ? 'ON AIR · 正在播出</p><h2>' + esc(live.title) + '</h2><p>' + esc(live.description) +
+      '</p><p class="meta">' + date(live.started) + ' 开始</p>' +
+      '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
+      : '暂未捕获电波</p>') +
+    '<a class="key small" href="/?archive=1">电波档案</a></section>' +
     '<div class="home-below"><div class="scene-copy"><h1 data-station-name>' +
     esc(s.name || "洋果子电波回收站") +
     '</h1><p class="motto">回收散落在夜色里的微弱电波。</p><p class="intro">' +
@@ -259,9 +260,9 @@ async function collection(k) {
   );
 }
 async function render() {
+  if (path() === "live") history.replaceState({}, "", "/");
   const version = ++routeVersion,
     k = path();
-  leaveChat();
   shell();
   document.body.dataset.page = k;
   $("#app").setAttribute("aria-busy", "true");
@@ -271,9 +272,15 @@ async function render() {
   $("#app").dataset.page = k;
   try {
     let html;
-    if (k === "home") html = homepage();
+    if (k === "home" && new URLSearchParams(location.search).has("archive")) {
+      const result = await api("archive?page=" + currentPage());
+      html = '<section class="guide"><a href="/">返回收音机</a><h1>电波档案</h1>' +
+        (result.items.map(x => '<article class="original"><h2>' + esc(x.title) + '</h2><p>' +
+          date(x.started) + '</p><p>' + esc(x.description) + '</p>' +
+          (x.replay ? '<a class="key" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
+          '</article>').join("") || empty("尚无公开的电波档案。")) + pager(result) + '</section>';
+    } else if (k === "home") html = homepage();
     else if (k === "admin") html = await admin();
-    else if (k === "live") html = await livePage();
     else if (channels[k]) html = await collection(k);
     else
       html =
@@ -283,7 +290,6 @@ async function render() {
       $("#app").classList.toggle("arrive", fresh && !calm());
       signal();
       $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-      if ($("#audience")) connectChat();
     }
   } catch (err) {
     if (version === routeVersion)
@@ -357,10 +363,8 @@ actions.withdraw = async (id) => {
   await actions.mine(minePage);
 };
 actions.logout = async () => {
-  if (player.host && state.live) await endShow();
   await api("auth/logout", {});
   await stop();
-  await player.host?.disconnect();
   location.assign("/");
 };
 actions.filter = (k) => {
@@ -553,24 +557,33 @@ document.addEventListener("submit", async (e) => {
   }
 });
 window.addEventListener("popstate", render);
+let expiryTimer;
+function scheduleExpiry(show) {
+  clearTimeout(expiryTimer);
+  if (!show?.expires) return;
+  const delay = show.expires * 1000 - Date.now();
+  expiryTimer = setTimeout(() => {
+    if (state.live?.id !== show.id || state.live.expires !== show.expires) return;
+    if (Date.now() < show.expires * 1000) return scheduleExpiry(show);
+    state.live = null;
+    signal();
+    if (path() === "home" || path() === "admin") void render();
+  }, Math.max(0, Math.min(delay, 2147483647)));
+}
 async function refresh(force = false) {
   try {
     const data = await api("station"),
       changed =
-        data.live?.id !== state.live?.id ||
+        JSON.stringify(data.live) !== JSON.stringify(state.live) ||
         JSON.stringify(data.user) !== JSON.stringify(state.user) ||
         data.loginReady !== state.loginReady ||
         (path() === "home" &&
           JSON.stringify(data.settings) !== JSON.stringify(state.settings));
     const renamed = data.settings.name !== state.settings.name;
     Object.assign(state, data);
+    scheduleExpiry(state.live);
     if (renamed) shell();
-    if ((!data.live && player.live) || (!data.user && player.title))
-      await stop();
-    if ((!data.live || !data.user) && player.host) {
-      await player.host.disconnect();
-      player.host = null;
-    }
+    if (!data.user && player.title) await stop();
     const recovered =
       !$("#connection").hidden &&
       !!document.querySelector("[data-action=retry]");

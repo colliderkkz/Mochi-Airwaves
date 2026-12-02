@@ -337,7 +337,7 @@ button:disabled {
   position: absolute;
   top: 6px;
   bottom: 4px;
-  left: calc(var(--pad) + (100% - var(--pad) * 2) * (var(--at) + 0.5) / 5 - 1px);
+  left: calc(var(--pad) + (100% - var(--pad) * 2) * (var(--at) + 0.5) / 4 - 1px);
   width: 2px;
   background: var(--red);
   box-shadow: 2px 0 0 #0005;
@@ -346,18 +346,6 @@ button:disabled {
 }
 .dial[style="--at:-1"] .needle {
   display: none;
-}
-.air-dot {
-  position: absolute;
-  top: 7px;
-  right: calc(50% - 26px);
-  width: 4px;
-  height: 4px;
-  background: var(--red);
-  display: none;
-}
-.on-air .air-dot {
-  display: block;
 }
 #identity {
   justify-self: end;
@@ -620,24 +608,7 @@ body.dock-visible .foot {
   color: var(--mint);
   text-shadow: 0 0 6px #9fe3cf55;
 }
-.lcd-meter {
-  display: none;
-  align-items: flex-end;
-  gap: var(--px);
-  height: calc(var(--px) * 7);
-}
-.lcd-meter i {
-  width: calc(var(--px) * 2);
-  height: calc(var(--px) * (1 + var(--v, 0) * 6));
-  height: round(down, calc(var(--px) * (1 + var(--v, 0) * 6)), var(--px));
-  background: var(--mint);
-}
-.live-output.playing .lcd b {
-  display: none;
-}
-.live-output.playing .lcd-meter {
-  display: flex;
-}
+
 .radio-key {
   position: absolute;
   left: calc(var(--px) * 9);
@@ -1098,81 +1069,18 @@ body.dock-visible .foot {
   box-shadow: inset 2px 0 0 var(--rose);
 }
 
-/* ===== Live room ===== */
-.live-room {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
-  gap: 28px;
-  align-items: start;
-}
-.stage {
-  --px: 2px;
-  --lcd-size: 8px;
+/* Broadcast notice beneath the radio */
+.space-signal {
+  padding: 16px clamp(16px, 4vw, 40px);
   background: var(--panel);
-  clip-path: var(--notch);
-}
-.studio {
-  position: relative;
-  width: 100%;
-  height: calc(var(--px) * 152);
-  overflow: hidden;
-  background: #191630;
-}
-.studio > img {
-  position: absolute;
-  left: 50%;
-  width: calc(var(--px) * 344);
-  height: calc(var(--px) * 152);
-  margin-left: calc(var(--px) * -172);
-}
-.studio .receiver {
-  left: calc(50% - var(--px) * 64);
-  top: calc(var(--px) * 48);
-}
-.onair-lit {
-  position: absolute;
-  left: calc(50% - var(--px) * 31);
-  top: calc(var(--px) * 7);
-  width: calc(var(--px) * 62);
-  height: calc(var(--px) * 14);
-  background: url("/art/onair.svg") 0 0 / 100% 100%;
-  box-shadow: 0 0 24px #ff6f8633;
-  display: none;
-}
-.on-air .onair-lit {
-  display: block;
-}
-.meter {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 52px;
-  padding: 8px 12px 10px;
-  background: var(--bg-deep);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  overflow-wrap: anywhere;
 }
-.meter i {
-  flex: 1;
-  height: calc(2px + var(--v, 0) * 32px);
-  height: round(down, calc(2px + var(--v, 0) * 32px), 4px);
-  min-height: 2px;
-  background: repeating-linear-gradient(0deg, var(--blue) 0 3px, transparent 3px 4px);
-}
-.meter i:nth-child(-n + 8) {
-  background: repeating-linear-gradient(0deg, var(--rose) 0 3px, transparent 3px 4px);
-}
-.stage-info {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  padding: 20px 24px 24px;
-}
-.stage-info h2 {
-  font: 600 24px var(--serif);
-  letter-spacing: 0.04em;
-}
-.stage-info > p:not(.status) {
-  color: var(--muted);
-}
+.space-signal h2, .space-signal h2 + p { flex-basis: 100%; }
+.space-signal a:last-child { margin-left: auto; }
 .status {
   display: flex;
   flex-wrap: wrap;
@@ -1195,55 +1103,6 @@ body.dock-visible .foot {
   background: var(--red);
   box-shadow: 0 0 0 2px #ff6f862b;
 }
-.board {
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  clip-path: var(--notch);
-}
-.board.open {
-  height: min(640px, calc(100vh - 140px));
-  height: min(640px, calc(100dvh - 140px));
-  min-height: 420px;
-}
-body.dock-visible .board.open {
-  height: min(640px, calc(100vh - 240px));
-  height: min(640px, calc(100dvh - 240px));
-}
-.board header {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 16px 20px 12px;
-  box-shadow: 0 1px 0 var(--line);
-}
-.board h2 {
-  font: 600 16px var(--serif);
-  letter-spacing: 0.08em;
-}
-#chatConnection {
-  color: var(--amber);
-}
-.chatlist {
-  flex: 1;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 20px 12px;
-  scrollbar-color: var(--line-2) transparent;
-}
-.quiet {
-  padding: 28px 0 12px;
-}
-.chatlist > .key {
-  margin-top: 4px;
-}
-.msg {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px dashed var(--line);
-}
 .avatar {
   width: 32px;
   height: 32px;
@@ -1256,106 +1115,6 @@ body.dock-visible .board.open {
   clip-path: var(--notch);
   --px: 2px;
 }
-.byline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.byline b {
-  color: var(--text);
-}
-.bubble time {
-  color: var(--faint);
-  font-size: 11px;
-}
-.bubble > p:nth-child(2) {
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-}
-.host-tag,
-.pin-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 5px;
-  font-size: 11px;
-  line-height: 18px;
-}
-.host-tag {
-  background: #4a3a22;
-  color: var(--amber);
-}
-.pin-tag {
-  background: #3a2f5c;
-  color: var(--lav);
-}
-.pin-tag .i {
-  width: 9px;
-  height: 9px;
-}
-.from-host .byline b {
-  color: var(--amber);
-}
-.msg.pinned {
-  margin: 8px -12px 4px;
-  padding: 12px;
-  background: #241f44;
-  border: 0;
-}
-.re {
-  margin-right: 6px;
-  color: var(--lav);
-  font-size: 13px;
-}
-.tools {
-  margin: 0 0 0 -6px;
-  line-height: 1.6;
-}
-.composer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  padding: 12px 16px 14px;
-  box-shadow: 0 -1px 0 var(--line);
-}
-.reply-to {
-  grid-column: 1 / -1;
-  color: var(--lav);
-  font-size: 12px;
-}
-.reply-to:empty {
-  display: none;
-}
-.archive {
-  margin-top: 48px;
-}
-.archive ol {
-  border-top: 1px solid var(--line);
-}
-.archive .row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: 24px;
-  width: 100%;
-  padding: 14px 8px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: none;
-  text-align: left;
-  color: var(--muted);
-  font-size: 13px;
-}
-.archive .row b {
-  color: var(--text);
-  font: 600 15px var(--serif);
-}
-.archive .row:hover {
-  background: var(--panel);
-}
-
 /* ===== Global player: a slim tape deck docked at the bottom ===== */
 #dock {
   position: fixed;
@@ -1403,9 +1162,6 @@ body.dock-visible .board.open {
 .playing .np .lamp {
   background: var(--mint);
 }
-.live-output.playing .np .lamp {
-  background: var(--red);
-}
 .np b {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1419,11 +1175,6 @@ body.dock-visible .board.open {
   gap: 10px;
   color: var(--muted);
   font: 8px var(--pixel);
-}
-.live-tag {
-  display: block;
-  font: 12px var(--sans);
-  color: var(--faint);
 }
 .vol {
   display: flex;
@@ -2083,21 +1834,9 @@ body.dock-visible #toast {
   white-space: pre-wrap;
   font: 15px/1.8 var(--serif);
 }
-.chatlist.history {
-  max-height: 60vh;
-  max-height: 60dvh;
-  padding: 0;
-}
 
 /* ===== Narrow screens: their own layout, not a shrunk desktop ===== */
 @media (max-width: 1080px) {
-  .live-room {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .board.open {
-    height: min(560px, 70vh);
-    height: min(560px, 70dvh);
-  }
   .phono {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
@@ -2315,28 +2054,6 @@ body.dock-visible #toast {
     justify-content: flex-start;
     margin-top: 6px;
   }
-  .stage {
-    margin: -20px -16px 0;
-    clip-path: none;
-  }
-  .stage-info {
-    padding: 16px;
-  }
-  .board {
-    margin: 0 -16px;
-    clip-path: none;
-  }
-  .board.open {
-    height: min(520px, 72vh);
-    height: min(520px, 72dvh);
-  }
-  .archive .row {
-    grid-template-columns: 1fr auto;
-    gap: 2px 12px;
-  }
-  .archive .row b {
-    grid-column: 1 / -1;
-  }
   #dock {
     left: 0;
     bottom: 0;
@@ -2422,3 +2139,5 @@ body.dock-visible #toast {
 
 .radio-key:focus { outline: 3px solid var(--rose-hi); outline-offset: 3px; }
 .pagination { align-items:center; margin: 1rem 0; }
+
+.now-line[hidden] { display: none; }

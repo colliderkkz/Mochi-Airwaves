@@ -212,8 +212,6 @@ try {
   await reader.getByText("停止录制").waitFor();
   await capture(reader, "voice-recording");
   await reader.locator(".close").click();
-  await visit(reader, "/live");
-  await capture(reader, "live-standby");
   await visit(admin, "/admin");
   await capture(admin, "admin-overview");
   for (const tab of ["podcast", "voice", "users", "settings"]) {
@@ -227,48 +225,11 @@ try {
   await admin.locator("[data-action=edit]").first().click();
   await capture(admin, "admin-review");
   await admin.locator(".close").click();
-  await admin.locator("[data-value=live]").click();
-  await admin.locator("[name=title]").fill("今晚的试音 · 窗边电波");
-  await admin.getByText("开启音频直播").click();
-  await admin.waitForURL("**/live");
-  started = true;
-  await visit(reader, "/live");
-  await reader.locator("[data-action=listen]").click();
-  await reader.waitForSelector("body.playing");
-  await reader.locator("[name=text]").fill("信号收到了。晚上好！");
-  await reader.getByText("发送留言").click();
-  await admin.locator("#messages").getByText("信号收到了。晚上好！").waitFor();
-  await admin.locator("#messages [data-action=pinChat]").first().click();
-  await admin.locator("#messages [data-action=replyChat]").first().click();
-  await admin.locator("[name=text]").fill("晚上好，小岬。");
-  await admin.getByText("发送留言").click();
-  await reader
-    .locator("#messages")
-    .getByText("晚上好，小岬。", { exact: false })
-    .waitFor();
-  await reader.waitForFunction(() =>
-    [...document.querySelectorAll(".meter i")].some(
-      (i) => parseFloat(i.style.getPropertyValue("--v")) > 0.1,
-    ),
-  );
-  await capture(reader, "live-listening");
-  await reader.locator("[data-action=listen]").click();
-  await reader.waitForFunction(
-    () => !document.body.classList.contains("playing"),
-  );
-  await capture(reader, "live-paused");
-  await reader.locator("[data-action=listen]").click();
-  await reader.waitForSelector("body.playing");
-  await reader.locator('nav a[href="/"]').click();
-  await reader.waitForSelector(".receiver");
+  const show = await api("admin/shows", {title:"今晚的试音 · 窗边电波", description:"台主在窗边聊聊本周的选曲。", space_url:"https://x.com/i/spaces/1AbcDefGhijkL"});
+  started = show.id;
+  await visit(reader, "/");
+  await reader.getByText("前往 X Space 收听").waitFor();
   await capture(reader, "home-on-air");
-  const controls = await page(host);
-  await visit(controls, "/admin");
-  await controls.locator("[data-value=live]").click();
-  await controls.waitForFunction(
-    () => document.querySelector("#audience")?.textContent === "1",
-  );
-  await capture(controls, "admin-broadcast");
   // empty shelves, shown by answering the public lists with nothing
   const fresh = await page(listener);
   await fresh.route(/\/api\/items\/(podcast|voice|letters)\?page=1$/, (r) =>
@@ -281,7 +242,7 @@ try {
   assert.deepEqual(errors, []);
 } finally {
   try {
-    if (started) await api("live/end", {});
+    if (started) await api("admin/shows/" + started, {action:"end"});
   } finally {
     await browser.close();
   }

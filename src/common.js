@@ -24,7 +24,7 @@ export const json = (data, status = 200) =>
       "X-Content-Type-Options": "nosniff",
     },
   });
-const rateWindows = { chat: 30, play: 3600, submit: 3600 };
+const rateWindows = { play: 3600, submit: 3600 };
 export async function cleanLimits(env) {
   const time = now();
   await env.DB.batch([

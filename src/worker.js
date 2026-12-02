@@ -1,14 +1,15 @@
 import { cleanObjects, readObject } from "./storage.js";
 import { auth, viewer, loginReady } from "./auth.js";
-import { live, active, cleanRooms, Studio, webhook } from "./live.js";
+import { active, archive, manageShow } from "./spaces.js";
 import { list, create, edit, media } from "./items.js";
 import { cleanLimits, fail, json, pageRows, query, rows, string } from "./common.js";
-export { Studio };
+
 async function route(r, e) {
   const url = new URL(r.url),
     [, api, area, op, key] = url.pathname.split("/");
+  if (api === "live") return new Response(null, {status:302, headers:{Location:"/", "Cache-Control":"no-store"}});
   if (api !== "api") {
-    if (!["admin", "podcast", "live", "letters", "voice"].includes(api))
+    if (!["admin", "podcast", "letters", "voice"].includes(api))
       return new Response("Not found", { status: 404 });
     const user = await viewer(r, e);
     if (api === "admin" && !user)
@@ -22,9 +23,8 @@ async function route(r, e) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
-  if (area !== "webhook" && !(await e.API_LIMIT.limit({ key: "mochi-airwaves:" + (r.headers.get("CF-Connecting-IP") || "local") })).success)
+  if (!(await e.API_LIMIT.limit({ key: "mochi-airwaves:" + (r.headers.get("CF-Connecting-IP") || "local") })).success)
     fail(429, "请求频繁，请稍后再试");
-  if (area === "webhook" && op === "livekit") return webhook(r, e);
   if (
     (!["GET", "HEAD"].includes(r.method) || r.headers.has("Upgrade")) &&
     r.headers.get("Origin") !== url.origin
@@ -60,8 +60,7 @@ async function route(r, e) {
       },
     });
   }
-  if (area === "live" && (u || (op === "count" && r.method === "GET")))
-    return live(r, e, u, op);
+  if (area === "archive" && r.method === "GET") return json(await archive(e, url.searchParams, false));
   if (!u) fail(401, "请先使用 X 账号登录");
   if (area === "mine" && r.method === "GET")
     return json(
@@ -93,6 +92,7 @@ async function route(r, e) {
   if (!u.admin) fail(403, "需要管理员权限");
   if (r.method === "GET") {
     if (op === "items") return json(await list(e, key, true, url.searchParams));
+    if (op === "shows") return json(await archive(e, url.searchParams, true));
     if (op === "users")
       return json(
         await pageRows(e, url.searchParams, "SELECT * FROM users", " ORDER BY name,id"),
@@ -101,12 +101,13 @@ async function route(r, e) {
       return json(
         await query(
           e,
-          `SELECT (SELECT COUNT(*) FROM users) users,(SELECT COUNT(*) FROM items WHERE kind!='podcast') submissions,(SELECT COUNT(*) FROM items WHERE status='pending') pending,(SELECT COUNT(*) FROM plays JOIN items ON items.id=item WHERE kind='podcast') podcasts,(SELECT COUNT(*) FROM plays JOIN items ON items.id=item WHERE kind='voice') voices,(SELECT COUNT(DISTINCT user) FROM plays) listeners,(SELECT COUNT(*) FROM audience) liveListeners,(SELECT coalesce(max(peak),0) FROM shows) peak`,
+          `SELECT (SELECT COUNT(*) FROM users) users,(SELECT COUNT(*) FROM items WHERE kind!='podcast') submissions,(SELECT COUNT(*) FROM items WHERE status='pending') pending,(SELECT COUNT(*) FROM plays JOIN items ON items.id=item WHERE kind='podcast') podcasts,(SELECT COUNT(*) FROM plays JOIN items ON items.id=item WHERE kind='voice') voices,(SELECT COUNT(DISTINCT user) FROM plays) listeners`,
         ).first(),
       );
   }
   if (r.method === "POST") {
     const data = await r.json();
+    if (op === "shows") return manageShow(e, key, data);
     if (op === "items") return edit(e, u, key, data);
     if (op === "settings")
       await query(
@@ -119,8 +120,7 @@ async function route(r, e) {
     else if (op === "users")
       await query(
         e,
-        "UPDATE users SET muted=?,restricted=? WHERE id=?",
-        Number(!!data.muted),
+        "UPDATE users SET restricted=? WHERE id=?",
         Number(!!data.restricted),
         key,
       ).run();
@@ -158,7 +158,7 @@ async function feed(e, url) {
 }
 export default {
   async scheduled(event, env) {
-    await Promise.all([cleanLimits(env), cleanObjects(env), cleanRooms(env)]);
+    await Promise.all([cleanLimits(env), cleanObjects(env)]);
   },
   async fetch(r, e) {
     try {

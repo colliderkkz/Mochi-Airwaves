@@ -118,7 +118,7 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
     ),
     true,
   );
-  for (const path of ["admin/stats", "live/messages", "media/missing"])
+  for (const path of ["admin/stats", "admin/shows", "media/missing"])
     assert.equal((await request(path)).status, 401);
   assert.equal((await request("admin/stats", "listener")).status, 403);
   assert.equal(
@@ -283,118 +283,68 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
   await ok(request("admin/items/" + id, "host", { remove: true }));
   assert.equal((await request("media/" + id, "host")).status, 404);
 });
-test("真实本地 WebRTC 开播、收听、留言同步、断线重连与结束", async () => {
-  if ((await ok(request("station"))).live)
-    await ok(request("live/end", "host", {}));
-  await host.goto(origin + "/admin");
-  await host.locator("[data-value=live]").click();
-  await host.locator("[name=title]").fill("夜间测试 " + uid);
-  await host.getByText("开启音频直播").click();
-  await host.waitForURL("**/live");
-  await listener.addInitScript(() => {
-    window.testSockets = [];
-    const Original = window.WebSocket;
-    window.WebSocket = class extends Original {
-      constructor(...args) {
-        super(...args);
-        if (String(args[0]).includes("/api/live/socket"))
-          window.testSockets.push(this);
-      }
-    };
-  });
-  await listener.goto(origin + "/live");
-  assert.equal((await ok(request("live/count", "host"))).count, 0);
-  const control = await host.context().newPage();
-  await control.goto(origin + "/admin");
-  await control.locator("[data-action=adminTab][data-value=live]").click();
-  await control.waitForFunction(
-    () => document.querySelector("#audience")?.textContent === "0",
-  );
-  await listener.locator("[data-action=listen]").click();
-  await listener.waitForFunction(
-    () =>
-      document.querySelector("audio").srcObject?.getAudioTracks().length > 0 &&
-      !document.querySelector("audio").paused,
-  );
-  await host.waitForFunction(
-    async () => (await (await fetch("/api/live/count")).json()).count === 1,
-    {},
-    { timeout: 18000 },
-  );
-  await control.waitForFunction(
-    () => document.querySelector("#audience")?.textContent === "1",
-  );
-  await listener.locator("[data-action=listen]").click();
-  await control.waitForFunction(
-    () => document.querySelector("#audience")?.textContent === "0",
-  );
-  assert.equal(await listener.locator("body.playing").count(), 0);
-  await listener.locator("[data-action=listen]").click();
-  await control.waitForFunction(
-    () => document.querySelector("#audience")?.textContent === "1",
-  );
-  await control.close();
-  await listener.locator("[name=text]").fill("晚安 " + uid);
-  await listener.getByText("发送留言").click();
-  await host
-    .locator("#messages")
-    .getByText("晚安 " + uid)
-    .waitFor();
-  await host.locator("#messages").getByText("置顶", { exact: true }).click();
-  await listener
-    .locator("#messages .pinned")
-    .getByText("晚安 " + uid)
-    .waitFor();
-  await listener.evaluate(() => window.testSockets.at(-1).close());
-  await listener.waitForFunction(
-    () =>
-      window.testSockets.length >= 2 &&
-      window.testSockets.at(-1).readyState === 1,
-  );
-  await host.locator("[name=text]").fill("重连 " + uid);
-  await host.getByText("发送留言").click();
-  await listener
-    .locator("#messages")
-    .getByText("重连 " + uid)
-    .waitFor();
-  const messages = await ok(request("live/messages", "host"));
-  await ok(
-    request("live/messages", "host", { text: "收到", parent: messages[0].id }),
-  );
-  await ok(
-    request("admin/users/" + uid, "host", { muted: true, restricted: true }),
-  );
-  assert.equal(
-    (await request("live/messages", "listener", { text: "禁言期间" })).status,
-    403,
-  );
-  assert.equal(
-    (
-      await request(
-        "items/letters",
-        "listener",
-        form({ body: "限制期间", category: "碎碎念" }),
-      )
-    ).status,
-    403,
-  );
-  await ok(
-    request("admin/users/" + uid, "host", { muted: false, restricted: false }),
-  );
-  const show = (await ok(request("station"))).live.id;
-  await ok(request("live/end", "host", {}));
-  assert.equal((await ok(request("station"))).live, null);
-  assert.equal(
-    (
-      await request("live/messages?show=" + show, "listener", {
-        text: "结束后",
-      })
-    ).status,
-    409,
-  );
-  assert.ok(
-    (await ok(request("live/messages?show=" + show, "listener"))).length >= 2,
-  );
+test("后台发布、编辑、结束电波，首页状态及档案公开控制", async () => {
+  const data = {title:"窗边的午夜选曲", description:"聊聊这个冬夜反复听的几卷磁带。", space_url:"https://x.com/i/spaces/1AbcDefGhijkL"};
+  assert.equal((await request("admin/shows", "listener", data)).status, 403);
+  assert.equal((await request("admin/shows", null, data)).status, 401);
+  const old = await fetch(origin + "/live?show=legacy", {redirect:"manual"});
+  assert.equal(old.status,302);
+  assert.equal(old.headers.get("location"),"/");
+  async function capture(state) {
+    for (const [device,width,height] of [["desktop",1280,850],["mobile",390,844]]) {
+      await guest.setViewportSize({width,height});
+      await guest.evaluate(() => document.fonts.ready);
+      assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const dir = process.env.MOCHI_CAPTURE_HOME ? "docs/screenshots" : ".local";
+      await guest.screenshot({path:dir+"/space-"+state+"-"+device+".png",fullPage:true,animations:"disabled"});
+    }
+  }
+  await guest.goto(origin);
+  await guest.getByText("暂未捕获电波").waitFor();
+  await capture("standby");
+  await host.goto(origin + "/admin?tab=live");
+  await host.getByLabel("直播标题").fill(data.title);
+  await host.getByLabel("直播简介").fill(data.description);
+  await host.getByLabel("X Space 链接").fill(data.space_url);
+  await host.getByRole("button",{name:"发布直播"}).click();
+  await host.getByRole("button",{name:"保存直播信息"}).waitFor();
+  const show = (await ok(request("station"))).live;
+  try {
+    await guest.getByRole("link",{name:"前往 X Space 收听"}).waitFor();
+    assert.equal(await guest.locator(".space-signal a").first().getAttribute("href"),data.space_url);
+    assert.ok(await guest.locator("body.on-air").count());
+    await capture("on-air");
+    assert.equal((await request("admin/shows","host",data)).status,409);
+    assert.equal((await request("admin/shows/"+show.id,"listener",{action:"end"})).status,403);
+    await host.getByLabel("直播标题").fill("收尾曲");
+    await host.getByRole("button",{name:"保存直播信息"}).click();
+    await guest.getByRole("heading",{name:"收尾曲"}).waitFor();
+    await host.getByRole("button",{name:"结束直播"}).click();
+    await guest.getByText("暂未捕获电波").waitFor();
+    const edit = fields => ok(request("admin/shows/"+show.id,"host",{action:"archive",...fields}));
+    const listed = async () => (await ok(request("archive?page=1"))).items.find(x => x.id === show.id);
+    assert.equal(await listed(),undefined);
+    await edit({listed:true});
+    await guest.goto(origin + "/?archive=1");
+    await guest.getByRole("heading",{name:"收尾曲"}).waitFor();
+    assert.equal(await guest.locator("article").filter({hasText:"收尾曲"}).getByRole("link").count(),0);
+    await edit({listed:true,replay:data.space_url});
+    assert.equal((await listed()).replay,data.space_url);
+    await guest.reload();
+    assert.equal(await guest.getByRole("link",{name:"前往 X Space 收听回放"}).getAttribute("href"), data.space_url);
+    await edit({listed:true,replay:""});
+    await guest.reload();
+    await guest.getByRole("heading",{name:"收尾曲"}).waitFor();
+    assert.equal(await guest.getByRole("link",{name:"前往 X Space 收听回放"}).count(),0);
+    await edit({listed:false,replay:""});
+    assert.equal(await listed(),undefined);
+  } finally { sql("DELETE FROM shows WHERE id='"+show.id+"'"); }
+});
+test("限制投稿继续阻止听众提交", async () => {
+  await ok(request("admin/users/"+uid,"host",{restricted:true}));
+  try {
+    assert.equal((await request("items/letters","listener",form({body:"限制期间",category:"碎碎念"}))).status,403);
+  } finally { await ok(request("admin/users/"+uid,"host",{restricted:false})); }
 });
 test("台名设置同步到页签、导航、首页和打开的访客登录框", async () => {
   const original = (await ok(request("station"))).settings;
@@ -544,14 +494,15 @@ test("手机端文字投递动画与个人投稿入口", async () => {
 });
 test("往期直播可翻过第 100 场", async () => {
   sql(
-    `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<101) INSERT INTO shows(id,title,started,ended) SELECT '${uid}-'||i,'分页验收',4000000000+i,4000000102 FROM n;`,
+    `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<101) INSERT INTO shows(id,title,started,ended,listed) SELECT '${uid}-'||i,'分页验收',4000000000+i,4000000102,1 FROM n;`,
   );
   try {
-    const result = await ok(request("live/history?page=6", "listener"));
+    const result = await ok(request("archive?page=6", "listener"));
     assert.equal(result.items[0].id, uid + "-1");
-    await listener.goto(origin + "/live?page=5");
+    await listener.goto(origin + "/?archive=1&page=5");
     await listener.getByRole("button", { name: "下一页" }).click();
-    await listener.locator('[data-action=history][data-value="' + uid + '-1"]').waitFor();
+    await listener.waitForURL(url => url.searchParams.get("page") === "6");
+    await listener.getByRole("heading",{name:"分页验收"}).first().waitFor();
   } finally {
     sql(`DELETE FROM shows WHERE id LIKE '${uid}-%'`);
   }
@@ -568,16 +519,23 @@ test("听众撤回匿名语音后，原 Range 地址立即失效", async () => {
   for (const who of ["listener", "host"])
     assert.equal((await request("media/" + id, who, undefined, { Range: "bytes=-1" })).status, 404);
 });
-test("直播分钟不足时保留节目单，停止发放开播凭证", async () => {
-  const room = randomUUID();
-  // Insert only this run's usage fixture, including on the first UTC day of the month.
-  sql(`INSERT INTO room_budget VALUES('${room}',unixepoch(),unixepoch()+27000)`);
+test("拒绝非法直播及回放地址，过期场次自动离开首页", async () => {
+  const data = {title:"过期测试",space_url:"https://twitter.com/i/spaces/1AbcDefGhijkL?s=20"};
+  for (const link of ["javascript:alert(1)","http://x.com/i/spaces/demo","https://x.com.fake/i/spaces/demo","https://x.com@evil.test/i/spaces/demo","https://x.com/home","https://x.com/i/spaces/../home"])
+    assert.equal((await request("admin/shows","host",{...data,space_url:link})).status,400);
+  assert.equal((await request("admin/shows","host",{...data,expires:1})).status,400);
+  const expires = Math.floor(Date.now()/1000)+2;
+  const {id} = await ok(request("admin/shows","host",{...data,expires}));
   try {
-    assert.equal((await request("live/prepare", "host", {})).status, 429);
-    assert.ok((await request("station")).ok);
-  } finally { sql(`DELETE FROM room_budget WHERE room='${room}'`); }
+    assert.equal((await ok(request("station"))).live.space_url,"https://x.com/i/spaces/1AbcDefGhijkL");
+    await new Promise(resolve => setTimeout(resolve,2100));
+    assert.equal((await ok(request("station"))).live,null);
+    assert.equal((await request("admin/shows/"+id,"host",data)).status,409);
+    assert.equal((await request("admin/shows/"+id,"host",{action:"archive",listed:true,replay:"https://example.org"})).status,400);
+    assert.ok((await ok(request("admin/shows?page=1","host"))).items.some(x=>x.id===id));
+  } finally { sql("DELETE FROM shows WHERE id='"+id+"'"); }
 });
 test("会话退出生效", async () => {
   await ok(request("auth/logout", "listener", {}));
-  assert.equal((await request("live/messages", "listener")).status, 401);
+  assert.equal((await request("admin/shows", "listener")).status, 401);
 });

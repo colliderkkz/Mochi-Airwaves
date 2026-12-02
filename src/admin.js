@@ -17,7 +17,6 @@ import {
   toast,
   tracks,
 } from "./ui.js";
-import { broadcast, endShow, micCheck } from "./player.js";
 const tabs = {
   stats: "数据概览",
   podcast: "播客",
@@ -86,7 +85,6 @@ export async function admin() {
     const groups = [
       ["听众与投稿", { users: "登录听众", submissions: "累计投稿", pending: "等待审核" }],
       ["点播", { podcasts: "播客收听", voices: "语音收听", listeners: "独立听众" }],
-      ["直播", { liveListeners: "累计听众", peak: "最高同时在线" }],
     ];
     content =
       '<div class="meters">' +
@@ -187,10 +185,8 @@ export async function admin() {
             " · " +
             esc(u.id) +
             '</p></div><p class="flags">' +
-            (u.muted ? '<span class="chip status-rejected">禁言中</span>' : "") +
             (u.restricted ? '<span class="chip status-withdrawn">限制投稿</span>' : "") +
             '</p><div class="ops">' +
-            button(u.muted ? "解除禁言" : "禁言", "mute", u.id, "key small") +
             button(u.restricted ? "解除投稿限制" : "限制投稿", "restrict", u.id, "key small") +
             "</div></li>",
         )
@@ -198,41 +194,25 @@ export async function admin() {
       "</ol>";
   }
   if (tab === "live") {
-    content = state.live
-      ? '<div class="on-air-card"><p class="status"><span class="lamp"></span>正在播出</p><h3>' +
-        esc(state.live.title) +
-        "</h3><p><b id=audience>" +
-        (await api("live/count")).count +
-        '</b> 位听众在线</p><div class="row-actions">' +
-        button("结束直播", "endShow", "", "key danger") +
-        '<a class="key" href="/live">打开留言板</a></div></div>'
-      : '<form class="form narrow" data-form="broadcast">' +
-        field("直播标题", "title", "", true) +
-        '<p class="hint">开播后会使用这台设备的麦克风，听众只能收听，不能发言。</p><div class="row-actions"><button type="button" class="key" data-action="mic">检查麦克风</button><button class="key primary">开启音频直播</button></div></form>';
-    result = await api("live/history?page=" + currentPage());
-    const past = result.items;
-    content +=
-      "<h3>往期直播</h3>" +
-      (past.length
-        ? '<ol class="rows">' +
-          past
-            .map(
-              (x) =>
-                '<li class="row"><div class="what"><b>' +
-                esc(x.title) +
-                "</b><p>" +
-                date(x.started) +
-                " · 时长 " +
-                time(x.ended - x.started) +
-                '</p></div><p class="when">最多 ' +
-                x.peak +
-                ' 人同时收听</p><div class="ops">' +
-                button("留言记录", "history", x.id, "key small") +
-                "</div></li>",
-            )
-            .join("") +
-          "</ol>"
-        : '<p class="empty">还没有往期直播。</p>');
+    const show = state.live;
+    let until = "";
+    if (show?.expires) {
+      const end = new Date(show.expires * 1000);
+      until = new Date(end.getTime() - end.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+    }
+    content = '<form class="form narrow" data-form="space" data-id="' + esc(show?.id) + '">' +
+      field("直播标题", "title", show?.title, true) + area("直播简介", "description", show?.description) +
+      field("X Space 链接", "space_url", show?.space_url, true) +
+      '<label class="field"><span>预计结束时间（可选）</span><input type="datetime-local" name="expires" value="' + until + '"></label>' +
+      '<button class="key primary">' + (show ? "保存直播信息" : "发布直播") + '</button></form>' +
+      (show ? button("结束直播", "endShow", show.id, "key danger") : "");
+    result = await api("admin/shows?page=" + currentPage());
+    content += "<h3>电波档案</h3>" + (result.items.map(x =>
+      '<details class="original"><summary>' + esc(x.title) + ' · ' + date(x.started) + (x.listed ? ' · 已公开' : ' · 私有') +
+      '</summary><form class="form" data-form="archive" data-id="' + esc(x.id) + '">' +
+      '<label><input type="checkbox" name="listed" ' + (x.listed ? "checked" : "") + '>公开这场档案</label>' +
+      field("回放链接（失效时请清空）", "replay", x.replay) +
+      '<button class="key">保存档案</button></form></details>').join("") || '<p class="empty">还没有往期电波。</p>');
   }
   return (
     '<div class="console"><header class="console-head"><h1>电台管理室</h1><p class="status"><span class="lamp ' +
@@ -366,23 +346,23 @@ forms.settings = async (f) => {
   toast("设置已保存");
   refresh();
 };
-for (const [key, field] of [
-  ["mute", "muted"],
-  ["restrict", "restricted"],
-])
-  actions[key] = async (id) => {
-    const u = users.find((u) => u.id === id);
-    await api("admin/users/" + id, { ...u, [field]: !u[field] });
-    refresh();
-  };
-actions.mic = micCheck;
-forms.broadcast = async (f) => {
-  await broadcast(new FormData(f).get("title"));
-  Object.assign(state, await api("station"));
-  go("/live");
-};
-actions.endShow = async () => {
-  await endShow();
-  Object.assign(state, await api("station"));
+actions.restrict = async (id) => {
+  const user = users.find(u => u.id === id);
+  await api("admin/users/" + id, { restricted: !user.restricted });
   refresh();
 };
+async function saveShow(key, data) {
+  await api("admin/shows" + (key ? "/" + key : ""), data);
+  Object.assign(state, await api("station"));
+  refresh();
+}
+forms.space = f => {
+  const data = Object.fromEntries(new FormData(f));
+  data.expires = data.expires ? Math.floor(new Date(data.expires).getTime()/1000) : null;
+  return saveShow(f.dataset.id, data);
+};
+forms.archive = f => {
+  const values = new FormData(f);
+  return saveShow(f.dataset.id, {action:"archive", listed:values.has("listed"), replay:values.get("replay")});
+};
+actions.endShow = key => saveShow(key, {action:"end"});

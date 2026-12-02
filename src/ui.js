@@ -11,7 +11,6 @@ export const esc = (v) =>
 export const channels = {
   home: { name: "收音机", freq: "87.5" },
   podcast: { name: "播客", freq: "89.1", desc: "翻一翻录好的旧电波，随时收听。" },
-  live: { name: "直播间", freq: "91.7", desc: "台主开麦的夜晚，围在收音机旁一起听。" },
   letters: { name: "投递箱", freq: "94.3", desc: "把碎碎念和想问的事，写成一封信寄来。" },
   voice: { name: "留声机", freq: "98.0", desc: "留下一段声音，放上唱盘慢慢转。" },
 };
@@ -62,7 +61,7 @@ export function login() {
   modal(
     '<div class="signin"><img class="px-art" src="/art/logo.svg" alt=""><h2>登录<span data-station-name>' +
       esc(state.settings.name) +
-      "</span></h2><p>收听节目、参与直播留言、寄信和投递声音，需要先用 X 账号登录。</p>" +
+      "</span></h2><p>收听节目、寄信和投递声音，需要先用 X 账号登录。</p>" +
       (state.loginReady
         ? '<a class="key primary" href="/api/auth/login">使用 𝕏 账号登录</a>'
         : '<p class="hint">电台主尚未配置 X 登录。配置完成后即可收听和投稿。</p>') +
