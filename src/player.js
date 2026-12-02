@@ -102,7 +102,7 @@ function dock() {
     '<button class="key toggle" data-action="toggle" aria-label="播放或暂停">' +
     icon("play") +
     icon("pause") +
-    '</button><div class="np"><small><i class="lamp"></i>' +
+    '</button><div class="np"><small><i class="lamp"></i><i class="eq" aria-hidden="true"><b></b><b></b><b></b><b></b></i>' +
     (channels[kind] ? "FM " + channels[kind].freq + " · " + channels[kind].name : "本地试听") +
     "</small><b>" +
     esc(player.title) +

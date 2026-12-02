@@ -10,6 +10,7 @@ import {
   currentPage,
   pager,
   channels,
+  clock,
   day,
   date,
   empty,
@@ -62,7 +63,12 @@ function shell() {
       .join("") +
     '<i class="needle" aria-hidden="true"></i></div>';
   $("#identity").innerHTML = state.user
-    ? '<button class="who" data-action="profile">' +
+    ? (state.user.admin
+        ? '<a class="key small console-link" href="/admin"' +
+          (path() === "admin" ? ' aria-current="page"' : "") +
+          ">管理室</a>"
+        : "") +
+      '<button class="who" data-action="profile">' +
       (state.user.avatar
         ? '<img src="' + esc(state.user.avatar) + '" alt="">'
         : "") +
@@ -83,20 +89,21 @@ async function homepage() {
       '</p></div>' + playKey(x) + '</li>';
   }).join("");
   return (
+    '<div class="window titled home-window" data-title="' + (live ? "ON AIR · FM " : "FM ") + channels.home.freq + '">' +
     homeScene() +
-    '<section class="space-signal" aria-label="直播状态"><p class="status"><i class="lamp"></i>' +
-    (live ? 'ON AIR · 正在播出</p><h2>' + esc(live.title) + '</h2><p>' + esc(live.description) +
-      '</p><p class="meta">' + date(live.started) + ' 开始</p>' +
+    '<section class="space-signal' + (live ? " live" : "") + '" aria-label="直播状态"><p class="status"><i class="lamp' + (live ? " on" : "") + '"></i>' +
+    (live ? '正在播出 · ' + clock(live.started) + ' 开始</p><h2>' + esc(live.title) + '</h2>' +
+      (live.description ? '<p>' + esc(live.description) + '</p>' : '') +
       '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
       : '暂未捕获电波</p>') +
-    '<a class="key small" href="/?archive=1">往期直播</a></section>' +
-    '<div class="home-below"><div class="scene-copy"><h1 data-station-name>' +
+    '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
+    '<div class="home-below"><div class="scene-copy"><h1 class="sr" data-station-name>' +
     esc(s.name || "洋果子电波回收站") +
     '</h1><p class="intro">' + esc(s.intro) + '</p>' +
     (s.notice
-      ? '<aside class="memo"><h2>台主留言</h2><p>' + esc(s.notice) + "</p></aside>"
+      ? '<aside class="memo" aria-label="台主留言"><p>' + esc(s.notice) + "</p></aside>"
       : "") +
-    '</div><section class="guide home-picks"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
+    '</div><section class="guide home-picks window"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
     (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂未选播节目。</p>') +
     "</section></div>"
   );
@@ -109,9 +116,10 @@ const playKey = (x) =>
   icon("pause") +
   "<span data-track-state>播放</span></button>";
 const stats = (x) =>
-  "<span>" + time(x.duration) + "</span><span>" + x.plays + " 次收听</span>";
-const permalink = (x) =>
-  '<a href="/' + x.kind + "?item=" + encodeURIComponent(x.id) + '">单条链接</a>';
+  "<span>" + time(x.duration) + "</span>" + (x.plays ? "<span>" + x.plays + " 次收听</span>" : "");
+// the title (or a letter's date) is the item's own link
+const permalink = (x, text) =>
+  '<a href="/' + x.kind + "?item=" + encodeURIComponent(x.id) + '">' + text + "</a>";
 function tape(x, n) {
   return (
     '<li class="tape hue-' +
@@ -123,13 +131,12 @@ function tape(x, n) {
     "</span><time>" +
     day(x.published || x.created) +
     "</time></p><h3>" +
-    esc(x.title) +
+    permalink(x, esc(x.title)) +
     "</h3>" +
     (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
     '<footer class="controls">' +
     playKey(x) +
     '<i class="reels" aria-hidden="true"></i>' +
-    permalink(x) +
     stats(x) +
     "</footer></div></li>"
   );
@@ -139,7 +146,7 @@ function sleeve(x, n) {
     '<li class="sleeve hue-' +
     (n % 4) +
     '"><i class="cover" aria-hidden="true"></i><div><h3>' +
-    esc(x.title || x.author + "的声音") +
+    permalink(x, esc(x.title || x.author + "的声音")) +
     '</h3><p class="meta"><span>' +
     esc(x.author) +
     "</span><time>" +
@@ -148,7 +155,6 @@ function sleeve(x, n) {
     (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
     '</div><footer class="controls">' +
     playKey(x) +
-    permalink(x) +
     stats(x) +
     "</footer></li>"
   );
@@ -164,10 +170,9 @@ function letter(x) {
     '</p><p class="sign">' +
     esc(x.author) +
     "　" +
-    day(x.published || x.created) +
+    permalink(x, day(x.published || x.created)) +
     "</p>" +
     (x.reply ? '<div class="reply"><b>台主回信</b><p>' + esc(x.reply) + "</p></div>" : "") +
-    permalink(x) +
     "</article>"
   );
 }
@@ -263,11 +268,13 @@ async function render() {
     let html;
     if (k === "home" && new URLSearchParams(location.search).has("archive")) {
       const result = await api("archive?page=" + currentPage());
-      html = '<section class="guide"><a href="/">返回收音机</a><h1>往期直播</h1>' +
-        (result.items.map(x => '<article class="original"><h2>' + esc(x.title) + '</h2><p>' +
-          date(x.started) + '</p><p>' + esc(x.description) + '</p>' +
-          (x.replay ? '<a class="key" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
-          '</article>').join("") || empty("尚无公开的往期直播。")) + pager(result) + '</section>';
+      html = '<header class="channel-head"><div class="channel-copy"><h1>往期直播</h1><p>在 X Space 播出过的夜晚。</p></div></header>' +
+        (result.items.length
+          ? '<div class="shows">' + result.items.map(x => '<article class="show"><p class="meta">' + day(x.started) + ' ' + clock(x.started) + '</p><h2>' + esc(x.title) + '</h2>' +
+            (x.description ? '<p>' + esc(x.description) + '</p>' : '') +
+            (x.replay ? '<a class="key small" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
+            '</article>').join("") + '</div>'
+          : empty("尚无公开的往期直播。")) + pager(result);
     } else if (k === "home") html = await homepage();
     else if (k === "admin") html = await admin();
     else if (channels[k]) html = await collection(k);
@@ -308,8 +315,7 @@ actions.profile = () =>
       "</h2><p>@" +
       esc(state.user.handle) +
       '</p><div class="row">' +
-      (state.user.admin ? '<a href="/admin" class="key primary">进入管理室</a>' : "") +
-      button("我的投稿", "mine", 1) +
+      button("我的投稿", "mine", 1, "key primary") +
       button("退出登录", "logout") +
       "</div></div>",
   );
@@ -380,7 +386,7 @@ const choice = (name, options) =>
 const signature = () =>
   '<fieldset><legend>署名</legend>' +
   choice("anonymous", [
-    ["", esc(state.user.name), "使用你的 X 昵称"],
+    ["", esc(state.user.name)],
     ["on", "匿名", "台主仍可看到投稿账号"],
   ]) +
   "</fieldset>";
@@ -403,15 +409,15 @@ actions.compose = (k) => {
     );
   modal(
     '<form data-form="submitItem" data-kind="voice" class="form voice-form"><h2>投递一段声音</h2>' +
-      field("标题（选填）", "title") +
-      area("说明（选填）", "body") +
-      '<fieldset class="recorder"><legend>声音 · 最长 90 秒，最大 3 MiB</legend><div class="rec-row"><button type="button" class="rec" data-action="record">' +
+      '<fieldset class="recorder"><legend>声音<small>最长 90 秒，3 MiB 以内</small></legend><div class="rec-row"><button type="button" class="rec" data-action="record">' +
       icon("record") +
-      '<span>麦克风录制</span></button><span class="rec-time" id="recTime"></span></div><p class="or">或者</p><label class="file key">' +
+      '<span>麦克风录制</span></button><label class="file key">' +
       icon("upload") +
-      '<span>选择音频文件</span><input type="file" name="audio" accept=".wav,.mp3,.ogg,.flac"></label><div class="rec-row"><button type="button" class="key" data-action="preview">' +
+      '<span>上传文件</span><input type="file" name="audio" accept=".wav,.mp3,.ogg,.flac"></label><span class="rec-time" id="recTime"></span></div><div class="rec-row take"><button type="button" class="key" data-action="preview" hidden>' +
       icon("play") +
       '<span>试听</span></button><small id="recStatus" role="status"></small></div></fieldset>' +
+      field("标题（选填）", "title") +
+      area("说明（选填）", "body") +
       signature() +
       '<button class="key primary">提交审核</button></form>',
   );
@@ -442,6 +448,7 @@ actions.record = async () => {
         busy(false);
         recorded = file;
         if ($("#recStatus")) {
+          form.querySelector("[data-action=preview]").hidden = false;
           $("#recStatus").textContent = "录制完成，可试听或重录";
           $("[name=audio]").value = "";
           label.textContent = "重新录制";
@@ -494,7 +501,9 @@ document.addEventListener("change", (e) => {
   if (e.target.matches("input[name=audio]")) {
     recorded = null;
     const name = e.target.files[0]?.name;
-    if ($("#recStatus")) $("#recStatus").textContent = name ? "已选择 " + name + "，可试听" : "";
+    if ($("#recStatus")) $("#recStatus").textContent = name ? "已选择 " + name : "";
+    const take = e.target.form?.querySelector("[data-action=preview]");
+    if (take) take.hidden = !name;
   }
 });
 $("#dialog").onclose = () => {

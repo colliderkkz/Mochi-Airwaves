@@ -41,13 +41,18 @@ const excerpt = (t, n = 90) => {
   const c = [...String(t || "")];
   return esc(c.slice(0, n).join("") + (c.length > n ? "…" : ""));
 };
+// podcasts are published or taken down, not accepted or withdrawn
+const label = (kind, status) =>
+  kind === "podcast" ? { accepted: "已发布", withdrawn: "已下架" }[status] || names[status] : names[status];
+const sender = (x) =>
+  (x.anon ? "匿名投递" : esc(x.author)) + "<small>@" + esc(x.handle) + "</small>";
 function row(x) {
   const audio = x.kind !== "letters";
   return (
     '<li class="row status-' +
     esc(x.status) +
     '"><span class="chip">' +
-    names[x.status] +
+    label(x.kind, x.status) +
     '</span><div class="what">' +
     (x.title ? "<b>" + esc(x.title) + "</b>" : "") +
     (x.kind === "letters" ? '<span class="cat">' + esc(x.category) + "</span>" : "") +
@@ -56,11 +61,8 @@ function row(x) {
     "</p>" +
     (x.reply ? '<p class="replied">已回复：' + excerpt(x.reply, 40) + "</p>" : "") +
     '</div><p class="by">' +
-    esc(x.author) +
-    (x.anon ? "（匿名）" : "") +
-    "<small>@" +
-    esc(x.handle) +
-    "</small></p><p class=\"when\">" +
+    (x.kind === "podcast" ? "" : sender(x)) +
+    "</p><p class=\"when\">" +
     date(x.published || x.created) +
     (audio ? "<small>" + time(x.duration) + " · " + x.plays + " 次收听</small>" : "") +
     '</p><div class="ops">' +
@@ -112,12 +114,7 @@ export async function admin() {
             "</section>",
         )
         .join("") +
-      "</div>" +
-      (stats.pending
-        ? '<p class="hint">有 ' +
-          stats.pending +
-          " 份投稿在等待审核，来自文字和语音两个信箱。</p>"
-        : '<p class="hint">投稿都处理完了。</p>');
+      "</div>";
   }
   if (["podcast", "voice", "letters"].includes(tab)) {
     result = await api(
@@ -131,11 +128,8 @@ export async function admin() {
     );
     items = result.items;
     items.forEach((x) => tracks.set(x.id, x));
-    const counts = Object.keys(names)
-      .filter((k) => items.some((x) => x.status === k))
-      .map((k) => '<span class="chip status-' + k + '">' + names[k] + " " + items.filter((x) => x.status === k).length + "</span>")
-      .join("");
-    content +=
+    if (tab !== "voice")
+      content +=
       '<div class="toolbar">' +
       (tab === "letters"
         ? '<div class="index-tabs small" role="group" aria-label="分类">' +
@@ -153,9 +147,6 @@ export async function admin() {
             .join("") +
           "</div>"
         : "") +
-      '<p class="counts">' +
-      (counts ? "本页 " + counts : "还没有内容") +
-      "</p>" +
       (tab === "podcast" ? button("新建节目草稿", "draft", "", "key primary") : "") +
       "</div>";
     content += items.length
@@ -274,8 +265,7 @@ actions.edit = (id) => {
         : '<blockquote class="original"><p class="meta">' +
           esc(x.category || "语音") +
           " · " +
-          esc(x.author) +
-          (x.anon ? "（匿名投递）" : "") +
+          (x.anon ? "匿名投递" : esc(x.author)) +
           " · @" +
           esc(x.handle) +
           " · " +
@@ -312,7 +302,7 @@ actions.edit = (id) => {
             '" ' +
             (k === x.status ? "selected" : "") +
             ">" +
-            (tab === "podcast" && k === "accepted" ? "发布" : names[k]) +
+            label(x.kind, k) +
             "</option>",
         )
         .join("") +
