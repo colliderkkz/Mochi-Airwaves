@@ -28,7 +28,7 @@ import {
   toast,
   tracks,
 } from "./ui.js";
-import { player, preview, signal, stop } from "./player.js";
+import { dock, nudge, player, preview, signal, stop, tickClock } from "./player.js";
 import { cancelRecording, record } from "./record.js";
 import { admin } from "./admin.js";
 let recorded,
@@ -285,6 +285,7 @@ async function render() {
       $("#app").innerHTML = html;
       $("#app").classList.toggle("arrive", fresh && !calm());
       signal();
+      fitSpots();
       $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   } catch (err) {
@@ -299,6 +300,57 @@ async function render() {
     if (version === routeVersion) $("#app").removeAttribute("aria-busy");
   }
 }
+// ---- the room: a lamp you can switch, a mug to refill, a moon to wish on ----
+const lampKey = "mochi-lamp";
+const lampOff = () => {
+  try {
+    return localStorage.getItem(lampKey) === "off";
+  } catch {
+    return false;
+  }
+};
+document.body.classList.toggle("lamp-off", lampOff());
+actions.lamp = () => {
+  const off = !document.body.classList.contains("lamp-off");
+  document.body.classList.toggle("lamp-off", off);
+  try {
+    localStorage.setItem(lampKey, off ? "off" : "on");
+  } catch {}
+  toast(off ? "关了台灯，只剩窗外的星光。" : "台灯亮了。");
+};
+let mugTimer;
+actions.mug = () => {
+  const room = $(".room");
+  if (!room) return;
+  room.classList.add("hot");
+  clearTimeout(mugTimer);
+  mugTimer = setTimeout(() => room.classList.remove("hot"), 9000);
+  toast("续了一杯热可可，慢慢喝。");
+};
+const wishes = ["愿今晚的电波刚好被你接住。", "愿明天的末班车也很安静。", "愿你想听的那首歌，下一首就来。"];
+let wishCount = 0;
+actions.wish = () => {
+  const room = $(".room");
+  if (!room) return;
+  room.classList.remove("wish");
+  void room.offsetWidth;
+  room.classList.add("wish");
+  toast("流星划过：" + wishes[wishCount++ % wishes.length]);
+};
+// on narrow screens the room is cropped at the sides; objects out of view
+// must not keep focus or catch taps
+function fitSpots() {
+  const room = $(".room");
+  if (!room) return;
+  const box = room.getBoundingClientRect();
+  room.querySelectorAll(".spot").forEach((n) => {
+    const r = n.getBoundingClientRect(),
+      inside = r.left >= box.left - 1 && r.right <= box.right + 1;
+    n.inert = !inside;
+    n.classList.toggle("away", !inside);
+  });
+}
+window.addEventListener("resize", fitSpots);
 actions.retry = () => refresh(true);
 actions.openChannel = (k) => {
   go("/" + k);
@@ -554,6 +606,40 @@ document.addEventListener("submit", async (e) => {
     if (b) b.disabled = false;
   }
 });
+// ---- keys: the station can be tuned without a mouse ----
+const keymap = [
+  ["空格 / K", "播放或暂停"],
+  ["← / J", "后退 10 秒"],
+  ["→ / L", "前进 10 秒"],
+  ["1 – 4", "切换频道"],
+  ["?", "打开这张按键表"],
+];
+actions.keys = () =>
+  modal(
+    '<h2>按键表</h2><dl class="keymap">' +
+      keymap.map(([k, v]) => "<dt><kbd>" + k.split(" / ").join("</kbd><kbd>") + "</kbd></dt><dd>" + v + "</dd>").join("") +
+      '</dl><p class="hint">在输入框里打字时，这些按键不会生效。</p>',
+  );
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  const at = e.target instanceof Element ? e.target : document.body;
+  if (at.closest("input, textarea, select, [contenteditable]")) return;
+  if ($("#dialog").open) return;
+  const k = e.key.toLowerCase();
+  // let space and enter press the focused key as usual
+  if ((k === " " || k === "enter") && at.closest("button, a, label")) return;
+  if (k === " " || k === "k") {
+    if (!player.title && !document.querySelector("#app [data-action=track]")) return;
+    e.preventDefault();
+    return actions.toggle().catch((err) => toast(err.message));
+  }
+  if (k === "arrowleft" || k === "j") return player.title && (e.preventDefault(), nudge(-10));
+  if (k === "arrowright" || k === "l") return player.title && (e.preventDefault(), nudge(10));
+  if (k === "?" || (k === "/" && e.shiftKey)) return actions.keys();
+  const n = Number(k);
+  const keys = Object.keys(channels);
+  if (n >= 1 && n <= keys.length) go("/" + (n === 1 ? "" : keys[n - 1]));
+});
 window.addEventListener("popstate", render);
 let expiryTimer;
 function scheduleExpiry(show) {
@@ -602,5 +688,7 @@ function offline() {
 window.addEventListener("offline", offline);
 window.addEventListener("online", () => refresh());
 window.addEventListener("station-change", () => refresh());
+dock();
 await refresh(true);
 setInterval(() => refresh(), 10000);
+setInterval(tickClock, 5000);

@@ -92,29 +92,55 @@ function signal() {
   if ($("#elapsed")) $("#elapsed").textContent = time(el.currentTime);
   if ($("#duration")) $("#duration").textContent = time(el.duration);
 }
+// The dock is the station's taskbar: always there, a tape deck when loaded.
+const clockText = () =>
+  new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+export function tickClock() {
+  const c = $("#clock");
+  if (c) c.textContent = clockText();
+}
 function dock() {
   const d = $("#dock"),
-    kind = tracks.get(player.key)?.kind;
-  d.hidden = !player.title;
-  document.body.classList.toggle("dock-visible", !d.hidden);
-  d.dataset.kind = kind || "preview";
+    kind = tracks.get(player.key)?.kind,
+    loaded = !!player.title;
+  d.hidden = false;
+  document.body.classList.add("dock-visible");
+  document.body.classList.toggle("deck-loaded", loaded);
+  d.dataset.kind = loaded ? kind || "preview" : "idle";
   d.innerHTML =
-    '<button class="key toggle" data-action="toggle" aria-label="播放或暂停">' +
+    '<button class="key toggle" data-action="toggle" aria-label="' +
+    (loaded ? "播放或暂停" : "开始收听") +
+    '">' +
     icon("play") +
     icon("pause") +
     '</button><div class="np"><small><i class="lamp"></i><i class="eq" aria-hidden="true"><b></b><b></b><b></b><b></b></i>' +
-    (channels[kind] ? "FM " + channels[kind].freq + " · " + channels[kind].name : "本地试听") +
-    "</small><b>" +
-    esc(player.title) +
-    "</b></div>" +
-    '<div class="seek"><span id="elapsed">0:00</span><input id="seek" aria-label="播放进度" type="range" step=".1" value="0"><span id="duration">0:00</span></div>' +
-    '<label class="vol" title="音量">' +
-    icon("vol") +
-    '<input data-volume aria-label="音量" type="range" min="0" max="1" step=".01" value="' +
-    el.volume +
-    '"></label><button class="key close-player" data-action="closePlayer" aria-label="关闭播放器">' +
-    icon("close") +
-    "</button>";
+    (!loaded
+      ? "FM " + channels.home.freq + " · 待机"
+      : channels[kind]
+        ? "FM " + channels[kind].freq + " · " + channels[kind].name
+        : "本地试听") +
+    '</small><b class="lcd-line"><span>' +
+    (loaded ? esc(player.title) : "挑一盘磁带，开始今晚的收听") +
+    "</span></b></div>" +
+    (loaded
+      ? '<div class="seek"><span id="elapsed">0:00</span><input id="seek" aria-label="播放进度" type="range" step=".1" value="0"><span id="duration">0:00</span></div>' +
+        '<label class="vol" title="音量">' +
+        icon("vol") +
+        '<input data-volume aria-label="音量" type="range" min="0" max="1" step=".01" value="' +
+        el.volume +
+        '"></label><button class="key close-player" data-action="closePlayer" aria-label="关闭播放器">' +
+        icon("close") +
+        "</button>"
+      : "") +
+    '<div class="tray"><a class="on-air-tag" href="/">ON AIR</a><time id="clock">' +
+    clockText() +
+    "</time></div>";
+  // long titles scroll across the LCD, ping-pong, a few pixels at a time
+  const line = d.querySelector(".lcd-line"),
+    span = line.firstChild,
+    over = span.scrollWidth - line.clientWidth;
+  line.classList.toggle("long", over > 4);
+  line.style.setProperty("--over", -over + "px");
   signal();
 }
 export async function stop() {
@@ -172,7 +198,9 @@ actions.disc = (id) =>
 actions.toggle = async () => {
   if (player.key && (el.ended || el.error)) return actions.track(player.key);
   if (!player.title) {
-    return actions.openChannel("podcast");
+    // idle taskbar: play the first thing on this page, else go find a tape
+    const first = document.querySelector("#app [data-action=track]");
+    return first ? actions.track(first.dataset.value) : actions.openChannel("podcast");
   }
   if (!el.paused) {
     el.pause();
@@ -220,4 +248,9 @@ document.addEventListener("input", (e) => {
   if (e.target.matches("[data-volume]")) volume(Number(e.target.value));
   if (e.target.id === "seek") el.currentTime = Number(e.target.value);
 });
-export { signal };
+export function nudge(seconds) {
+  if (!player.title || !Number.isFinite(el.duration)) return;
+  el.currentTime = Math.max(0, Math.min(el.duration, el.currentTime + seconds));
+  signal();
+}
+export { signal, dock };
