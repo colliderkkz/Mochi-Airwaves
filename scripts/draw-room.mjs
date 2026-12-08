@@ -110,7 +110,18 @@ function frame(f, playing) {
           sz0 = 63 - sh * 2.4;
         if (y > sy0 && y < sy0 + 3 && Math.abs(z - (sz0 + (y - sy0) * 0.45)) < 0.35) return sh === 3 ? "#a796d6" : "#ffffff";
       }
-      return mix("#2a1f52", "#141130", (z - winZ[0]) / (winZ[1] - winZ[0]));
+      // a dream sky: pink at the horizon, a faint rainbow, soft clouds drifting by
+      const h = (z - winZ[0]) / (winZ[1] - winZ[0]);
+      const arc = Math.hypot((y - 36) * 0.9, z - winZ[0] + 4);
+      const bow = ["#ff8fb8", "#ffcf8a", "#ffe58a", "#9fe3cf", "#a796d6"];
+      const bi = Math.floor((arc - 22) / 1.2);
+      if (bi >= 0 && bi < bow.length) return mix(mix("#5a3f8f", "#ffb8d8", 1 - h), bow[bi], 0.45);
+      const drift = Math.round(wave(1) * 1.5);
+      for (const [cy, cz, r] of [[26, 46, 3.2], [30, 47, 4], [34, 46, 3], [41, 40, 2.6], [44, 41, 3.4], [47, 40, 2.4]]) {
+        const d = Math.hypot((y - cy - drift) * 0.8, (z - cz) * 1.4);
+        if (d < r) return z < cz - r / 2.2 ? "#e9c6ec" : "#fbe6ff";
+      }
+      return mix("#ffb8d8", "#4a3384", Math.min(1, h * 1.3));
     }
     // sill under the window
     if (y >= winY[0] - 2 && y < winY[1] + 2 && z >= winZ[0] - 2 && z < winZ[0]) return z < winZ[0] - 1 ? "#6a5ab0" : "#c8b8ff";
@@ -204,8 +215,8 @@ function frame(f, playing) {
 
   // ---- floor: planks, a big round rug, moonlight from the window ----
   face([0, 0, 0], [1, 0, 0], [0, 1, 0], 130, 130, (x, y) => {
-    const row = Math.floor(x / 5);
-    let c = Math.floor(x) % 5 === 0 ? "#3a2945" : Math.floor(y + (row % 3) * 11) % 26 === 0 ? "#3a2945" : row % 2 ? "#4a3456" : "#4f385c";
+    // a checkerboard floor, the kind only found in dreams
+    let c = (Math.floor(x / 7) + Math.floor(y / 7)) % 2 ? "#5d4a8e" : "#8a6fb0";
     const r = Math.hypot((x - 40) / 1.05, y - 44);
     if (r < 21) c = r > 20 ? "#8a5f9a" : r > 18.5 ? "#f3c4d6" : Math.floor(r) % 4 === 0 ? "#7e5a92" : Math.floor(r) % 4 === 2 ? "#5e406f" : "#6e4b82";
     // the moonbeam through the window: four panes of pale light on the floor
@@ -414,7 +425,83 @@ function frame(f, playing) {
       if (p < 0.85) sprite(zed, x, y, { X: p > 0.6 ? "#7d6cc4" : "#c8b8ff" });
     }
   }
-  return px;
+  // clouds drifting indoors, under the ceiling
+  for (const [cx, cy, sc, ph] of [[60, 24, 1, 0], [236, 14, 1.1, 2], [138, 10, 0.8, 4], [22, 74, 0.85, 1]]) {
+    const dx = Math.round(wave(1, ph) * 3),
+      dy = Math.round(wave(2, ph));
+    const puffs = [[0, 0, 7], [8, -3, 8], [17, 0, 6.5], [9, 3, 7], [-6, 3, 4.5], [23, 3, 4.5]];
+    for (let Y = cy - 16; Y <= cy + 14; Y++)
+      for (let X = cx - 14; X <= cx + 40; X++) {
+        const u = (X - cx - dx) / sc,
+          v = (Y - cy - dy) / sc;
+        let inside = false,
+          low = false;
+        for (const [px2, py2, r] of puffs) {
+          const d = Math.hypot(u - px2, (v - py2) * 1.6);
+          if (d < r) {
+            inside = true;
+            low = low || v - py2 > r / 2.6;
+          }
+        }
+        if (inside) set(X, Y, low && v > 2 ? "#d9c2f0" : "#fdf0ff");
+      }
+  }
+  // things float: a tape, a heart, a star, a moon slice, each bobbing over its shadow
+  const floaters = [
+    [88, 20, 35, ["KKKKKKKK", "KPPPPPPK", "KPKPPKPK", "KPPPPPPK", "KKKKKKKK"], { K: "#2b2140", P: "#9fe3cf" }, 0],
+    [22, 40, 44, [".HH.HH.", "HHHHHHH", "HHHHHHH", ".HHHHH.", "..HHH..", "...H..."], { H: "#ff8fb8" }, 2],
+    [6, 70, 33, ["...Y...", "...Y...", "..YYY..", "YYYYYYY", "..YYY..", ".Y...Y."], { Y: "#ffe58a" }, 4],
+    [40, 72, 34, ["KKKKKKKK", "KLLLLLLK", "KLKLLKLK", "KLLLLLLK", "KKKKKKKK"], { K: "#2b2140", L: "#ff8fb8" }, 3],
+  ];
+  for (const [x, y, z, rows, pal, ph] of floaters) {
+    const [sx, sy] = at(x, y, 0);
+    const bob = Math.round(wave(1, ph) * 3);
+    for (let i = -5 + bob; i <= 5 - bob; i++) set(sx + i, sy, mix(px[sy]?.[sx + i] ?? "#000000", "#120f2a", 0.4));
+    const [fx, fy] = at(x, y, z);
+    sprite(rows, fx - rows[0].length, fy - rows.length * 2 + bob, pal, 2);
+  }
+  // sparkles blinking in and out across the room
+  for (let k = 0; k < 14; k++) {
+    const sx = (k * 97 + 31) % W,
+      sy = (k * 53 + 17) % 130 + 6,
+      on = (k + f) % 4;
+    if (on === 0) continue;
+    const c = on === 2 ? "#ffffff" : "#fbe6ff";
+    set(sx, sy, c);
+    if (on === 2) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) set(sx + a, sy + b, "#e9a6c0");
+  }
+  return dream(px);
+}
+
+// the dream filter: bright things bloom, everything drifts toward a pastel haze
+function dream(px) {
+  const rgb = px.map((row) => row.map(hex));
+  const out = rgb.map((row) => row.map((c) => c.slice()));
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [r, g, b] = rgb[y][x];
+      const lum = (r * 0.3 + g * 0.59 + b * 0.11) / 255;
+      if (lum < 0.62) continue;
+      for (let j = -3; j <= 3; j++)
+        for (let i = -3; i <= 3; i++) {
+          const X = x + i,
+            Y = y + j,
+            d = Math.hypot(i, j);
+          if (X < 0 || X >= W || Y < 0 || Y >= H || d > 3 || d === 0) continue;
+          const a = 0.05 * (1 - d / 3.5) * (lum - 0.5) * 2;
+          const o = out[Y][X];
+          for (let k = 0; k < 3; k++) o[k] += (rgb[y][x][k] - o[k]) * a;
+        }
+    }
+  const haze = hex("#ffc8f0");
+  return out.map((row, y) =>
+    row.map((c, x) => {
+      // a soft vignette of pink fog around the edges, strongest at the top
+      const e = Math.max(Math.abs(x - W / 2) / (W / 2), Math.abs(y - H * 0.55) / (H * 0.55));
+      const t = 0.08 + 0.16 * Math.max(0, e - 0.55) / 0.45 + 0.08 * (1 - y / H);
+      return "#" + c.map((v, k) => Math.round(Math.min(255, v + (haze[k] - v) * t)).toString(16).padStart(2, "0")).join("");
+    }),
+  );
 }
 
 // write a plain RGB PNG holding all frames side by side
