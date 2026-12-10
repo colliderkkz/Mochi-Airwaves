@@ -30,6 +30,15 @@ export async function viewer(r, e) {
   return u && { ...u, admin: u.id === e.ADMIN_X_ID };
 }
 export const loginReady = (e) => !!(e.X_LOGIN_VERIFIED === "yes" && e.X_CLIENT_ID && e.X_CLIENT_SECRET);
+function backToStation(result, clearState = false) {
+  const headers = new Headers({
+    Location: "/#x-login=" + result,
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+  });
+  if (clearState) headers.append("Set-Cookie", cookie("mochi_state", "", 0));
+  return new Response(null, { status: 302, headers });
+}
 export async function auth(r, e, path) {
   const url = new URL(r.url),
     callback = url.origin + "/api/auth/callback";
@@ -45,8 +54,9 @@ export async function auth(r, e, path) {
   }
   if (r.method !== "GET") fail(405, "方法不支持");
   if (path === "login" && await viewer(r, e))
-    return new Response(null, { status: 302, headers: { Location: "/", "Cache-Control": "no-store" } });
-  if (!loginReady(e)) fail(503, "电台尚未配置 X 登录。");
+    return backToStation("ok");
+  if (path !== "login" && path !== "callback") fail(404, "未找到入口");
+  if (!loginReady(e)) return backToStation("unavailable", true);
   if (path === "login") {
     const state = id(),
       verifier = encode(crypto.getRandomValues(new Uint8Array(48)));
@@ -72,38 +82,49 @@ export async function auth(r, e, path) {
       },
     });
   }
-  if (path !== "callback") fail(404, "未找到入口");
   const state = url.searchParams.get("state");
-  if (!state || state !== read(r, "mochi_state")) fail(400, "登录请求已失效");
+  if (!state || state !== read(r, "mochi_state")) return backToStation("expired");
   const row = await query(
     e,
     "DELETE FROM oauth WHERE state=? AND expires>? RETURNING verifier",
     state,
     now(),
   ).first();
-  if (!row || !url.searchParams.get("code")) fail(400, "登录已取消或过期");
+  if (!row) return backToStation("expired", true);
+  if (url.searchParams.get("error") === "access_denied") return backToStation("cancelled", true);
+  if (!url.searchParams.get("code") || url.searchParams.has("error")) return backToStation("failed", true);
+  try {
+    return await finishLogin(e, callback, url.searchParams.get("code"), row.verifier);
+  } catch {
+    return backToStation("failed", true);
+  }
+}
+async function finishLogin(e, callback, code, verifier) {
   const token = await fetch("https://api.x.com/2/oauth2/token", {
     method: "POST",
     headers: {
       Authorization: "Basic " + btoa(e.X_CLIENT_ID + ":" + e.X_CLIENT_SECRET),
     },
     body: new URLSearchParams({
-      code: url.searchParams.get("code"),
+      code,
       grant_type: "authorization_code",
       redirect_uri: callback,
-      code_verifier: row.verifier,
+      code_verifier: verifier,
     }),
   });
   if (!token.ok) fail(502, "X 登录授权失败，请重新登录");
+  const { access_token } = await token.json();
+  if (!access_token) return backToStation("failed", true);
   const profile = await fetch(
     "https://api.x.com/2/users/me?user.fields=profile_image_url",
     {
-      headers: { Authorization: "Bearer " + (await token.json()).access_token },
+      headers: { Authorization: "Bearer " + access_token },
     },
   );
   if (!profile.ok) fail(502, "X 用户信息读取失败");
   const { data: u } = await profile.json(),
     sid = id() + id();
+  if (!u?.id || !u.username || !u.name) return backToStation("failed", true);
   await e.DB.batch([
     query(
       e,
@@ -121,8 +142,7 @@ export async function auth(r, e, path) {
       now() + 7 * 86400,
     ),
   ]);
-  const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
-  headers.append("Set-Cookie", cookie("mochi_sid", sid, 7 * 86400));
-  headers.append("Set-Cookie", cookie("mochi_state", "", 0));
-  return new Response(null, { status: 302, headers });
+  const response = backToStation("ok", true);
+  response.headers.append("Set-Cookie", cookie("mochi_sid", sid, 7 * 86400));
+  return response;
 }

@@ -26,9 +26,13 @@ npm run dev
 | ADMIN_X_ID | 台主账号的数字 X ID |
 | SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY | 专属项目的 HTTPS 根地址和服务端 service_role JWT，仅由 Worker 使用 |
 | X_LOGIN_VERIFIED | 洋果子 X 应用完成计费核验后填 `yes`。未核验填 `no` |
-| MOCHI_D1_ID | 生产 D1 的 UUID，部署时在终端设置 |
+| MOCHI_D1_ID | 默认绑定现有生产 D1。如需指定数据库，可在部署终端设置 UUID |
 
-X 应用的回调地址须与访问域名一致，路径为 `/api/auth/callback`。本地默认使用 `http://127.0.0.1:5173/api/auth/callback`。生产环境使用 HTTPS。
+洋果子专属 X 应用完成零费用核验后，启用 OAuth 2.0，选择 Web App。Website URL 填 `https://airwaves.ocha.im`，Callback URL 填 `https://airwaves.ocha.im/api/auth/callback`。凭据只填写在服务端。
+
+生产部署使用 `npm run deploy -- --no-provision`，绑定现有 D1。OAuth 依赖 `X_CLIENT_ID`、`X_CLIENT_SECRET` 和 `X_LOGIN_VERIFIED` 三项 Worker Secrets。管理员和私有媒体功能各自使用上表对应的 Worker Secrets。发现 X 身份读取计费时，将 `X_LOGIN_VERIFIED` 改为 `no` 即可关闭新授权。
+
+开放授权后，游客可以在听众档案或 START 菜单选择「用 X 登录」。从写信、录音或我的投稿发起授权，成功后会回到对应页面。点击已登录的头像或昵称可查看 X 主页、投稿记录及退出登录。关闭新授权时，桌面隐藏登录入口，访客仍可浏览公开频道，已有电台会话在有效期内继续可用。
 
 ## 逐页查看本轮设计
 

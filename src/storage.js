@@ -4,8 +4,8 @@ const unavailable = () => fail(503, "媒体服务休眠、额度不足或暂不�
 
 async function storageRequest(e, path, method, options = {}) {
   const origin = e.SUPABASE_URL;
-  if (!e.SUPABASE_SERVICE_ROLE_KEY || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(origin) &&
-      !/^http:\/\/127\.0\.0\.1:(5173|5179|5180)$/.test(origin)) unavailable();
+  const localFixture = import.meta.env?.DEV && /^http:\/\/127\.0\.0\.1:(5173|5179|5180)$/.test(origin);
+  if (!e.SUPABASE_SERVICE_ROLE_KEY || (!localFixture && !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(origin))) unavailable();
   const url = origin + "/storage/v1/" + path;
   const response = await fetch(url, {
     ...options, method, redirect: "manual",

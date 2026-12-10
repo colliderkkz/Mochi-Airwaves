@@ -45,10 +45,9 @@ test("OAuth PKCE、一次性 state、资料读取、管理员 ID 与会话注销
     origin + "/api/auth/callback?code=test&state=" + state,
     { headers: { Cookie: "mochi_state=" + state } },
   );
-  await assert.rejects(
-    () => auth(new Request(req.url), env, "callback"),
-    /失效/,
-  );
+  const mismatch = await auth(new Request(req.url), env, "callback");
+  assert.equal(mismatch.headers.get("location"), "/#x-login=expired");
+  assert.equal(mismatch.headers.has("set-cookie"), false);
   const mock = t.mock.method(globalThis, "fetch", async (url, opts) => {
     if (url.endsWith("/token")) {
       assert.equal(
@@ -69,6 +68,7 @@ test("OAuth PKCE、一次性 state、资料读取、管理员 ID 与会话注销
   });
   const callback = await auth(req, env, "callback");
   assert.equal(callback.status, 302);
+  assert.equal(callback.headers.get("location"), "/#x-login=ok");
   assert.equal(mock.mock.callCount(), 2);
   const session = callback.headers
     .getSetCookie()
@@ -82,9 +82,26 @@ test("OAuth PKCE、一次性 state、资料读取、管理员 ID 与会话注销
     (await viewer(signed, { ...env, ADMIN_X_ID: "different" })).admin,
     false,
   );
-  assert.equal((await auth(signed, env, "login")).headers.get("location"), "/");
+  assert.equal((await auth(signed, env, "login")).headers.get("location"), "/#x-login=ok");
   assert.equal(mock.mock.callCount(), 2);
-  await assert.rejects(() => auth(req, env, "callback"), /过期/);
+  assert.equal((await auth(req, env, "callback")).headers.get("location"), "/#x-login=expired");
+  const closed = { ...env, X_LOGIN_VERIFIED: "no" };
+  assert.equal((await auth(signed, closed, "login")).headers.get("location"), "/#x-login=ok");
+  assert.equal((await auth(new Request(origin), closed, "login")).headers.get("location"), "/#x-login=unavailable");
+  async function reply(query) {
+    const attempt = await auth(new Request(origin), env, "login");
+    const state = new URL(attempt.headers.get("location")).searchParams.get("state");
+    return auth(new Request(origin + "/api/auth/callback?state=" + state + "&" + query,
+      { headers: { Cookie: "mochi_state=" + state } }), env, "callback");
+  }
+  const denied = await reply("error=access_denied");
+  assert.equal(denied.headers.get("location"), "/#x-login=cancelled");
+  assert.match(denied.headers.get("set-cookie"), /mochi_state=;.*Max-Age=0/);
+  assert.equal(mock.mock.callCount(), 2);
+  mock.mock.mockImplementation(async () => Response.json({}, {status: 503}));
+  const unavailable = await reply("code=temporary");
+  assert.equal(unavailable.headers.get("location"), "/#x-login=failed");
+  assert.equal(unavailable.headers.getSetCookie().some(c => c.startsWith("mochi_sid=")), false);
   await auth(new Request(signed, { method: "POST" }), env, "logout");
   assert.equal(await viewer(signed, env), undefined);
   db.close();
