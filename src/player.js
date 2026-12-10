@@ -29,6 +29,7 @@ export function volume(v) {
 const tune = (f) => (56 + (f - 88) * 2.83).toFixed(1);
 let lastArm = -1;
 function signal() {
+  window.dispatchEvent(new Event("radio-state"));
   const playing = audible();
   const kind = tracks.get(player.key)?.kind;
   document.body.classList.toggle("playing", playing);
@@ -201,7 +202,10 @@ el.ontimeupdate = () => {
   const t = el.currentTime,
     d = t - last;
   last = t;
-  if (d > 0 && d < 1.6 && !el.seeking) heard += d;
+  if (d > 0 && d < 1.6 && !el.seeking) {
+    heard += d;
+    if (flowing) window.dispatchEvent(new CustomEvent("radio-progress",{detail:{seconds:d,id:player.key}}));
+  }
   if (ticket && heard >= threshold) {
     const value = ticket;
     ticket = null;

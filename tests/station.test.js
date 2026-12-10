@@ -96,17 +96,18 @@ after(async () => {
 });
 test("游客首页、登录提示、移动端布局与服务端权限", async () => {
   await guest.goto(origin);
-  await guest.locator(".receiver").waitFor();
+  await guest.locator("#win-home").waitFor();
   const key = guest.getByRole("button", { name: "收音机播放键" });
   await key.focus();
   assert.equal(await key.evaluate((el) => el.tabIndex), 0);
   await key.press("Enter");
-  await guest.waitForURL(origin + "/podcast");
-  await guest.goBack();
+  if (await guest.locator("dialog[open]").count()) await guest.locator(".close").click();
+  else { await guest.waitForURL(origin + "/podcast"); await guest.goBack(); }
   await key.waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
   await guest.getByRole("link", { name: "全部播客" }).click();
   await guest.waitForURL("**/podcast");
+  await guest.getByRole("button",{name:"关闭节目档案",exact:true}).last().click();
   await guest.locator("#identity button").click();
   await guest.locator("dialog[open]").waitFor();
   await guest.locator(".close").click();
@@ -258,10 +259,11 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
   await entry.getByRole("button",{name:"选入首页"}).click();
   await entry.getByRole("button",{name:"移出首页"}).waitFor();
   await listener.goto(origin);
-  const pick = listener.locator(".home-pick").filter({hasText:"修改后"});
+  await listener.locator('[data-action=archiveFilter][data-value="featured"]').click();
+  const pick = listener.locator("#archive-list li").filter({hasText:"修改后"});
   await pick.getByRole("button").click();
   await listener.waitForFunction(() => !document.querySelector("#audio").paused);
-  await listener.locator("#dock [data-action=closePlayer]").click();
+  await listener.locator("#win-home [data-action=closePlayer]").click();
   await entry.getByRole("button",{name:"移出首页"}).click();
   await entry.getByRole("button",{name:"选入首页"}).waitFor();
   assert.ok(!(await ok(request("featured"))).some(x => x.id === id));
@@ -326,7 +328,7 @@ test("后台发布、编辑、结束电波，首页状态及档案公开控制",
   const show = (await ok(request("station"))).live;
   try {
     await guest.getByRole("link",{name:"前往 X Space 收听"}).waitFor();
-    assert.equal(await guest.locator(".space-signal a").first().getAttribute("href"),data.space_url);
+    assert.equal(await guest.locator(".live-line a").first().getAttribute("href"),data.space_url);
     assert.ok(await guest.locator("body.on-air").count());
     await capture("on-air");
     assert.equal((await request("admin/shows","host",data)).status,409);
@@ -361,10 +363,12 @@ test("限制投稿继续阻止听众提交", async () => {
     assert.equal((await request("items/letters","listener",form({body:"限制期间",category:"碎碎念"}))).status,403);
   } finally { await ok(request("admin/users/"+uid,"host",{restricted:false})); }
 });
-test("台名设置同步到页签、导航、首页和打开的访客登录框", async () => {
+test("台名设置同步到页签、任务栏、首页和打开的访客登录框", async () => {
   const original = (await ok(request("station"))).settings;
   try {
     await guest.goto(origin);
+    await guest.getByRole("button",{name:"START"}).click();
+    await guest.getByRole("button",{name:"听众档案…"}).click();
     await guest.locator("#identity button").click();
     await host.goto(origin + "/admin");
     await host.locator("[data-value=settings]").click();
@@ -378,10 +382,10 @@ test("台名设置同步到页签、导航、首页和打开的访客登录框",
       { timeout: 18000 },
     );
     assert.equal(
-      await guest.locator(".brand b").textContent(),
+      await guest.locator("#win-home h1").textContent(),
       "夜航试音室",
     );
-    assert.equal(await guest.locator(".scene-copy h1").textContent(), "夜航试音室");
+    assert.match(await guest.locator('.task-list [data-value="home"]').textContent(), /夜航试音室/);
   } finally {
     await ok(request("admin/settings", "host", original));
     await guest.locator(".close").click();
@@ -427,7 +431,7 @@ test("唱片控制、跨页恢复与网络重连", async () => {
     await listener.locator("nav a[href='/letters']").click();
     await listener.locator("[data-action=retry]").waitFor();
     await listener.context().setOffline(false);
-    await listener.locator("[data-action=compose]").waitFor();
+    await listener.locator("#win-detail [data-action=compose]").waitFor();
   } finally {
     await listener.context().setOffline(false);
     await ok(request("admin/items/" + voice, "host", { status: "withdrawn" }));
@@ -460,7 +464,7 @@ test("快速切换音频时迟到的播放凭证不会抢回播放器", async ()
     });
     await listener.goto(origin + "/podcast");
     await listener
-      .locator('[data-action=track][data-value="' + id + '"]')
+      .locator('#win-detail [data-action=track][data-value="' + id + '"]')
       .click();
     await pending;
     await listener.locator('nav a[href="/voice"]').click();
@@ -503,6 +507,8 @@ test("手机端文字投递动画与个人投稿入口", async () => {
   await listener.getByRole("button", { name: "投进信箱" }).click();
   await captureDelivery(listener, "letter");
   await listener.locator("dialog[open]").waitFor({ state: "hidden" });
+  await listener.getByRole("button",{name:"START"}).click();
+  await listener.getByRole("button",{name:"听众档案…"}).click();
   await listener.locator("#identity button").click();
   await listener.getByRole("button", { name: "我的投稿" }).click();
   await listener.locator("dialog").getByText("手机端来信").waitFor();
@@ -553,4 +559,54 @@ test("拒绝非法直播及回放地址，过期场次自动离开首页", async
 test("会话退出生效", async () => {
   await ok(request("auth/logout", "listener", {}));
   assert.equal((await request("admin/shows", "listener")).status, 401);
+});
+
+test("桌面窗口拖动、最大化还原、任务栏恢复和关闭重开", async () => {
+  await guest.setViewportSize({width:1672,height:941});
+  await guest.goto(origin);
+  const win=guest.locator("#win-home");
+  const bar=win.locator(".caption");
+  await bar.waitFor();
+  const original=await win.boundingBox();
+  await guest.mouse.move(original.x+120,original.y+18);
+  await guest.mouse.down();
+  await guest.mouse.move(original.x+210,original.y+68,{steps:5});
+  await guest.mouse.up();
+  const moved=await win.boundingBox();
+  assert.ok(Math.abs(moved.x-original.x-90)<2 && Math.abs(moved.y-original.y-50)<2);
+  await bar.getByRole("button",{name:/最大化/}).click();
+  assert.ok((await win.boundingBox()).width>original.width*2);
+  await bar.getByRole("button",{name:/最大化/}).click();
+  assert.deepEqual(await win.boundingBox(),moved);
+  await bar.getByRole("button",{name:/最小化/}).click();
+  assert.ok(await win.isHidden());
+  const task=guest.locator('.task-list [data-value="home"]');
+  await task.click();
+  assert.deepEqual(await win.boundingBox(),moved);
+  await bar.getByRole("button",{name:/关闭/}).click();
+  assert.equal(await task.count(),0);
+  await guest.locator('#nav [data-open="home"]').click();
+  assert.ok(await win.isVisible());
+});
+
+test("桌面逻辑画布等比缩放，保留底栏空位和独立原画", async () => {
+  await guest.setViewportSize({width:1280,height:720});
+  await guest.goto(origin);
+  const radio = guest.locator("#win-home");
+  await radio.waitFor();
+  const original = await radio.boundingBox();
+  const titleHeight = await radio.locator(".caption").evaluate(el => el.offsetHeight);
+  assert.equal(titleHeight, 22);
+  assert.equal(await guest.locator("#taskbar").evaluate(el => el.offsetHeight), 28);
+  const widths = await guest.locator(".task-list button").evaluateAll(nodes => nodes.map(el => el.offsetWidth));
+  assert.ok(widths[0] > widths[1]);
+  const wallpaper = guest.locator("#wallpaper");
+  await wallpaper.evaluate(img => img.decode());
+  assert.match(await wallpaper.getAttribute("src"), /desktop-wallpaper\.png$/);
+  assert.equal(await wallpaper.evaluate(img => getComputedStyle(img).objectFit), "cover");
+  await guest.setViewportSize({width:1024,height:768});
+  await guest.waitForFunction(() => document.querySelector("#desktop").style.getPropertyValue("--scale") === "0.8");
+  const scaled = await radio.boundingBox();
+  assert.ok(Math.abs(scaled.width / original.width - 0.8) < 0.001);
+  assert.ok(Math.abs(scaled.height / original.height - 0.8) < 0.001);
 });

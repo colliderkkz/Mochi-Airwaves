@@ -1,5 +1,6 @@
 import "./style.css";
-import { homeScene, turntable } from "./equipment.js";
+import { chrome, desktop, detail, mount } from "./desktop.js";
+import { turntable } from "./equipment.js";
 import {
   $,
   actions,
@@ -34,80 +35,6 @@ import { admin } from "./admin.js";
 let recorded,
   recordClock,
   routeVersion = 0;
-function shell() {
-  document.title = [state.settings.name, "Mochi Airwaves"]
-    .filter(Boolean)
-    .join(" · ");
-  document
-    .querySelectorAll("[data-station-name]")
-    .forEach((n) => (n.textContent = state.settings.name));
-  const keys = Object.keys(channels),
-    at = keys.indexOf(path());
-  $("#nav").innerHTML =
-    '<div class="dial" style="--at:' +
-    at +
-    '">' +
-    keys
-      .map(
-        (k) =>
-          '<a href="/' +
-          (k === "home" ? "" : k) +
-          '"' +
-          (k === path() ? ' aria-current="page"' : "") +
-          "><small>" +
-          channels[k].freq +
-          "</small>" +
-          channels[k].name +
-          "</a>",
-      )
-      .join("") +
-    '<i class="needle" aria-hidden="true"></i></div>';
-  $("#identity").innerHTML = state.user
-    ? (state.user.admin
-        ? '<a class="key small console-link" href="/admin"' +
-          (path() === "admin" ? ' aria-current="page"' : "") +
-          ">管理室</a>"
-        : "") +
-      '<button class="who" data-action="profile">' +
-      (state.user.avatar
-        ? '<img src="' + esc(state.user.avatar) + '" alt="">'
-        : "") +
-      "<span>" +
-      esc(state.user.name) +
-      "</span></button>"
-    : '<button class="key small" data-action="login">登录</button>';
-}
-async function homepage() {
-  const s = state.settings,
-    live = state.live;
-  const episodes = await api("featured");
-  const picks = episodes.map(x => {
-    tracks.set(x.id, x);
-    return '<li class="home-pick"><img src="' + esc(x.cover || "/art/cover.svg") +
-      '" alt="" loading="lazy"><div><a href="/podcast?item=' + encodeURIComponent(x.id) + '">' +
-      esc(x.title) + '</a><p>' + day(x.published) + ' · ' + time(x.duration) +
-      '</p></div>' + playKey(x) + '</li>';
-  }).join("");
-  return (
-    '<div class="window titled home-window" data-title="' + (live ? "ON AIR · FM " : "FM ") + channels.home.freq + '">' +
-    homeScene() +
-    '<section class="space-signal' + (live ? " live" : "") + '" aria-label="直播状态"><p class="status"><i class="lamp' + (live ? " on" : "") + '"></i>' +
-    (live ? '正在播出 · ' + clock(live.started) + ' 开始</p><h2>' + esc(live.title) + '</h2>' +
-      (live.description ? '<p>' + esc(live.description) + '</p>' : '') +
-      '<a class="key primary" target="_blank" rel="noopener noreferrer" href="' + esc(live.space_url) + '">前往 X Space 收听</a>'
-      : '暂未捕获电波</p>') +
-    '<a class="archive-link" href="/?archive=1">往期直播</a></section></div>' +
-    '<div class="home-below"><div class="scene-copy"><h1 class="sr" data-station-name>' +
-    esc(s.name || "洋果子电波回收站") +
-    '</h1><p class="intro">' + esc(s.intro) + '</p>' +
-    (s.notice
-      ? '<aside class="memo" aria-label="台主留言"><p>' + esc(s.notice) + "</p></aside>"
-      : "") +
-    '</div><section class="guide home-picks window"><header><h2>频道表</h2><a href="/podcast">全部播客</a></header>' +
-    (picks ? '<ul>' + picks + '</ul>' : '<p class="hint">暂未选播节目。</p>') +
-    "</section></div>"
-  );
-}
 const playKey = (x) =>
   '<button class="key play" data-action="track" data-value="' +
   esc(x.id) +
@@ -257,7 +184,7 @@ async function render() {
   if (path() === "live") history.replaceState({}, "", "/");
   const version = ++routeVersion,
     k = path();
-  shell();
+  chrome();
   document.body.dataset.page = k;
   $("#app").setAttribute("aria-busy", "true");
   if ($("#app").dataset.page !== k)
@@ -275,14 +202,19 @@ async function render() {
             (x.replay ? '<a class="key small" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
             '</article>').join("") + '</div>'
           : empty("尚无公开的往期直播。")) + pager(result);
-    } else if (k === "home") html = await homepage();
+    } else if (k === "home") html = "";
     else if (k === "admin") html = await admin();
     else if (channels[k]) html = await collection(k);
     else
       html =
         '<div class="static"><h1>这个频率没有信号</h1><p>也许电波走丢了。</p><a class="key" href="/">回到收音机</a></div>';
+    const isDetail = Boolean(html);
+    const workspace = await desktop();
     if (version === routeVersion) {
-      $("#app").innerHTML = html;
+      const detailName = {home:"往期直播",admin:"管理室",podcast:"节目档案",letters:"公开来信",voice:"公开语音"};
+      $("#app").innerHTML = workspace + (isDetail ? detail(detailName[k] || "电台",html) : "");
+      mount(isDetail, fresh || !document.body.dataset.route || document.body.dataset.route !== location.href);
+      document.body.dataset.route = location.href;
       $("#app").classList.toggle("arrive", fresh && !calm());
       signal();
       $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -580,7 +512,7 @@ async function refresh(force = false) {
     const renamed = data.settings.name !== state.settings.name;
     Object.assign(state, data);
     scheduleExpiry(state.live);
-    if (renamed) shell();
+    if (renamed) chrome();
     if (!data.user && player.title) await stop();
     const recovered =
       !$("#connection").hidden &&

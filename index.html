@@ -6,25 +6,21 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#121027" />
+    <meta name="theme-color" content="#DCD2F0" />
     <meta name="description" content="回收散落在夜色里的微弱电波。" />
     <title>Mochi Airwaves</title>
     <link rel="alternate" type="application/rss+xml" title="播客更新" href="/api/feed.xml" />
     <link rel="icon" href="/art/logo.svg" />
   </head>
   <body>
-    <header class="top">
-      <a class="brand" href="/" aria-label="回到收音机"
-        ><img src="/art/logo.svg" alt="" /><b data-station-name></b></a
-      >
-      <nav id="nav" aria-label="频道"></nav>
-      <div id="identity"></div>
-    </header>
+    <img id="wallpaper" src="/art/desktop-wallpaper.png" alt="" draggable="false" />
+    <div id="desktop">
+    <nav id="nav" aria-label="桌面快捷方式"></nav>
     <div id="connection" role="status" hidden></div>
-    <main id="app"><p class="tuning" role="status">正在调谐…</p></main>
-    <footer class="foot">
-      <span>回收散落在夜色里的微弱电波。</span>
-    </footer>
+    <main id="app"><p role="status">正在调谐…</p></main>
+    <aside id="system-menu" aria-label="开始菜单"></aside>
+    <footer id="taskbar" aria-label="任务栏"></footer>
+    </div>
     <audio id="audio" preload="none"></audio>
     <aside id="dock" aria-label="播放器" hidden></aside>
     <dialog id="dialog">

@@ -168,17 +168,17 @@ try {
   await capture(reader, "home-standby");
   await visit(reader, "/podcast");
   await reader
-    .locator('[data-action=track][data-value="' + episode + '"]')
+    .locator('#win-detail [data-action=track][data-value="' + episode + '"]')
     .click();
   await reader.waitForSelector("body.playing");
   await capture(reader, "podcast-playing");
   await reader.locator('nav a[href="/"]').click();
-  await reader.waitForSelector(".receiver");
+  await reader.waitForSelector("#win-home");
   await capture(reader, "home-playing");
-  await reader.locator("#dock [data-action=closePlayer]").click();
+  await reader.locator("#win-home [data-action=closePlayer]").click();
   await visit(reader, "/letters");
   await capture(reader, "mailbox");
-  await reader.locator("[data-action=compose]").click();
+  await reader.locator("#win-detail [data-action=compose]").click();
   await capture(reader, "letter-form");
   await reader.locator(".close").click();
   // the posting animation, with the submission answered locally so the
@@ -188,7 +188,7 @@ try {
       ? r.fulfill({ json: { id: "preview" } })
       : r.continue(),
   );
-  await reader.locator("[data-action=compose]").click();
+  await reader.locator("#win-detail [data-action=compose]").click();
   await reader.locator("[name=body]").fill("今晚的月亮很细，像收音机上的指针。");
   await reader.locator("dialog button.primary").click();
   await reader.waitForTimeout(900);
@@ -200,13 +200,13 @@ try {
   await visit(reader, "/voice");
   await capture(reader, "phono-standby");
   await reader
-    .locator('[data-action=track][data-value="' + voice + '"]')
+    .locator('#win-detail [data-action=track][data-value="' + voice + '"]')
     .click();
   await reader.waitForSelector(".spinning");
   await capture(reader, "phono-playing");
   await reader.locator("[data-action=disc]").click();
   await capture(reader, "phono-paused");
-  await reader.locator("[data-action=compose]").click();
+  await reader.locator("#win-detail [data-action=compose]").click();
   await capture(reader, "voice-form");
   await reader.locator("[data-action=record]").click();
   await reader.getByText("停止录制").waitFor();
@@ -221,7 +221,7 @@ try {
     await admin.waitForSelector("#app:not([aria-busy])");
     await capture(admin, "admin-" + tab);
   }
-  await admin.locator("[data-value=letters]").click();
+  await admin.locator("[data-action=adminTab][data-value=letters]").click();
   await admin.locator("[data-action=edit]").first().click();
   await capture(admin, "admin-review");
   await admin.locator(".close").click();

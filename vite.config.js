@@ -5,6 +5,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     ...(["test", "studio"].includes(mode) ? [privateStorageFixture(mode)] : []),
     cloudflare({
+      inspectorPort: mode === "test" ? 9230 : undefined,
       persistState: {
         path: ["studio", "test"].includes(mode)
           ? `.local/${mode}-state`
