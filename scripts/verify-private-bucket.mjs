@@ -14,12 +14,23 @@ const bucket = await call("bucket/mochi-private", "GET", service);
 assert.equal(bucket.status, 200);
 assert.equal((await bucket.json()).public, false);
 const bytes = Uint8Array.of(1, 2, 3, 4);
+// Confirm the anonymous credential is accepted before counting a denied object read.
+const anonCheck = await fetch(origin + "/auth/v1/settings", {
+  headers: { apikey: anon }, redirect: "manual",
+});
+assert.equal(anonCheck.status, 200, "Anonymous project key must be valid");
+const denied = status => [400, 401, 403, 404].includes(status);
 try {
   assert.equal((await call("object" + path, "POST", service, {body:bytes, headers:{"Content-Type":"audio/wav"}})).ok,true);
+  const publicRead = await fetch(root + "object/public" + path, { redirect: "manual" });
+  assert.ok(denied(publicRead.status), "Public URL must reject an unauthenticated request");
   for (const route of ["object/public","object/authenticated"]) {
     const read = await call(route + path, "GET", anon);
-    assert.ok([400,401,403,404].includes(read.status), "Anonymous read must be denied");
+    assert.ok(denied(read.status), "Anonymous read must be denied");
   }
+  const full = await call("object/authenticated" + path, "GET", service);
+  assert.equal(full.status, 200);
+  assert.deepEqual(new Uint8Array(await full.arrayBuffer()), bytes);
   const head = await call("object/authenticated" + path, "HEAD", service);
   assert.equal(head.status, 200);
   assert.equal(head.headers.get("Content-Length"), "4");
@@ -31,4 +42,11 @@ try {
   const cleanup = await call("object" + path, "DELETE", service);
   if (!cleanup.ok) throw new Error("Verify deletion of test object " + path);
 }
-console.log("Private bucket upload, anonymous denial, HEAD, Range and deletion passed.");
+const removed = await call("object/authenticated" + path, "GET", service);
+if (removed.status !== 404) {
+  assert.equal(removed.status, 400, "Deleted object should be missing");
+  const error = await removed.json();
+  assert.ok(String(error.statusCode) === "404" || ["NoSuchKey", "not_found"].includes(error.error),
+    "Storage must confirm the object is missing");
+}
+console.log("Private bucket upload, anonymous denial, full download, HEAD, Range and deletion passed.");
