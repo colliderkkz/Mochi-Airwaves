@@ -1,6 +1,10 @@
 let stream,
   recorder,
   generation = 0;
+export function finishRecording() {
+  if (recorder?.state === "recording") recorder.stop();
+  return Boolean(stream);
+}
 export function cancelRecording() {
   generation++;
   if (recorder?.state === "recording") {
@@ -36,8 +40,8 @@ export async function record(done, error) {
   }, 89000);
   r.onstop = async () => {
     clearTimeout(timeout);
-    stream?.getTracks().forEach((t) => t.stop());
-    stream = null;
+    acquired.getTracks().forEach((t) => t.stop());
+    if (stream === acquired) stream = null;
     const ctx = new AudioContext({ sampleRate: 16000 });
     try {
       const audio = await ctx.decodeAudioData(
@@ -67,7 +71,7 @@ export async function record(done, error) {
       if (version === generation)
         done(new File([bytes], "voice.wav", { type: "audio/wav" }));
     } catch (e) {
-      error(e);
+      if (version === generation) error(e);
     } finally {
       await ctx.close();
     }

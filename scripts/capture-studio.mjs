@@ -135,7 +135,7 @@ for (const p of [reader, admin])
   p.on("pageerror", (e) => errors.push(e.message));
 async function visit(p, path) {
   await p.goto(origin + path);
-  await p.waitForSelector("#app[data-page]:not([aria-busy])");
+  await p.waitForSelector(".active-window .client:not([aria-busy])");
   await p.evaluate(() => document.fonts.ready);
 }
 async function capture(p, name) {
@@ -165,22 +165,23 @@ async function capture(p, name) {
 let started = false;
 try {
   await visit(reader, "/");
+  await reader.locator("#nav [data-open=home]").click();
   await capture(reader, "home-standby");
   await visit(reader, "/podcast");
   await reader
-    .locator('#win-detail [data-action=track][data-value="' + episode + '"]')
+    .locator('#win-podcast [data-action=track][data-value="' + episode + '"]')
     .click();
   await reader.waitForSelector("body.playing");
   await capture(reader, "podcast-playing");
-  await reader.locator('nav a[href="/"]').click();
+  await reader.locator('#nav a[href="/"]').click();
   await reader.waitForSelector("#win-home");
   await capture(reader, "home-playing");
   await reader.locator("#win-home [data-action=closePlayer]").click();
   await visit(reader, "/letters");
   await capture(reader, "mailbox");
-  await reader.locator("#win-detail [data-action=compose]").click();
+  await reader.locator('#win-letters a[href="/letters?view=compose"]').click();
   await capture(reader, "letter-form");
-  await reader.locator(".close").click();
+  await reader.locator('#win-letters .app-tabs a[href="/letters"]').click();
   // the posting animation, with the submission answered locally so the
   // screenshot run leaves no extra letter behind
   await reader.route("**/api/items/letters", (r) =>
@@ -188,46 +189,47 @@ try {
       ? r.fulfill({ json: { id: "preview" } })
       : r.continue(),
   );
-  await reader.locator("#win-detail [data-action=compose]").click();
+  await reader.locator('#win-letters a[href="/letters?view=compose"]').click();
   await reader.locator("[name=body]").fill("今晚的月亮很细，像收音机上的指针。");
-  await reader.locator("dialog button.primary").click();
+  await reader.locator("#win-letters button.primary").click();
   await reader.waitForTimeout(900);
   await reader.setViewportSize({ width: 1280, height: 850 });
   await reader.screenshot({ path: output + "/letter-posting-desktop.png" });
-  await reader.locator("dialog[open]").waitFor({ state: "hidden" });
+  await reader.locator('#win-letters .app-tabs a[href="/letters?view=mine"][aria-current]').waitFor();
   await reader.unroute("**/api/items/letters");
   console.log("letter-posting");
   await visit(reader, "/voice");
   await capture(reader, "phono-standby");
   await reader
-    .locator('#win-detail [data-action=track][data-value="' + voice + '"]')
+    .locator('#win-voice [data-action=track][data-value="' + voice + '"]')
     .click();
-  await reader.waitForSelector(".spinning");
+  await reader.waitForSelector("body.playing");
   await capture(reader, "phono-playing");
-  await reader.locator("[data-action=disc]").click();
+  await reader.locator('#win-voice [data-action=track][aria-pressed=true]').click();
   await capture(reader, "phono-paused");
-  await reader.locator("#win-detail [data-action=compose]").click();
+  await reader.locator('#win-voice a[href="/voice?view=compose"]').click();
   await capture(reader, "voice-form");
   await reader.locator("[data-action=record]").click();
   await reader.getByText("停止录制").waitFor();
   await capture(reader, "voice-recording");
-  await reader.locator(".close").click();
+  await reader.locator('#win-voice [data-value="voice/close"]').click();
   await visit(admin, "/admin");
   await capture(admin, "admin-overview");
   for (const tab of ["podcast", "voice", "users", "settings"]) {
     await admin
       .locator("[data-action=adminTab][data-value=" + tab + "]")
       .click();
-    await admin.waitForSelector("#app:not([aria-busy])");
+    await admin.waitForSelector("#win-admin .client:not([aria-busy])");
     await capture(admin, "admin-" + tab);
   }
   await admin.locator("[data-action=adminTab][data-value=letters]").click();
   await admin.locator("[data-action=edit]").first().click();
   await capture(admin, "admin-review");
-  await admin.locator(".close").click();
+  await admin.locator("[data-action=adminBack]").click();
   const show = await api("admin/shows", {title:"今晚的试音 · 窗边电波", description:"台主在窗边聊聊本周的选曲。", space_url:"https://x.com/i/spaces/1AbcDefGhijkL"});
   started = show.id;
   await visit(reader, "/");
+  await reader.locator("#nav [data-open=home]").click();
   await reader.getByText("前往 X Space 收听").waitFor();
   await capture(reader, "home-on-air");
   // empty shelves, shown by answering the public lists with nothing

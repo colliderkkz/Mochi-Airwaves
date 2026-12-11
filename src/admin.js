@@ -1,7 +1,6 @@
 import {
   $,
   actions,
-  currentPage,
   pager,
   api,
   area,
@@ -11,7 +10,6 @@ import {
   field,
   forms,
   go,
-  modal,
   state,
   time,
   toast,
@@ -43,9 +41,14 @@ const excerpt = (t, n = 90) => {
 };
 // podcasts are published or taken down, not accepted or withdrawn
 const label = (kind, status) =>
-  kind === "podcast" ? { accepted: "已发布", withdrawn: "已下架" }[status] || names[status] : names[status];
+  kind === "podcast"
+    ? { accepted: "已发布", withdrawn: "已下架" }[status] || names[status]
+    : names[status];
 const sender = (x) =>
-  (x.anon ? "匿名投递" : esc(x.author)) + "<small>@" + esc(x.handle) + "</small>";
+  (x.anon ? "匿名投递" : esc(x.author)) +
+  "<small>@" +
+  esc(x.handle) +
+  "</small>";
 function row(x) {
   const audio = x.kind !== "letters";
   return (
@@ -55,16 +58,22 @@ function row(x) {
     label(x.kind, x.status) +
     '</span><div class="what">' +
     (x.title ? "<b>" + esc(x.title) + "</b>" : "") +
-    (x.kind === "letters" ? '<span class="cat">' + esc(x.category) + "</span>" : "") +
+    (x.kind === "letters"
+      ? '<span class="cat">' + esc(x.category) + "</span>"
+      : "") +
     "<p>" +
     excerpt(x.body) +
     "</p>" +
-    (x.reply ? '<p class="replied">已回复：' + excerpt(x.reply, 40) + "</p>" : "") +
+    (x.reply
+      ? '<p class="replied">已回复：' + excerpt(x.reply, 40) + "</p>"
+      : "") +
     '</div><p class="by">' +
     (x.kind === "podcast" ? "" : sender(x)) +
-    "</p><p class=\"when\">" +
+    '</p><p class="when">' +
     date(x.published || x.created) +
-    (audio ? "<small>" + time(x.duration) + " · " + x.plays + " 次收听</small>" : "") +
+    (audio
+      ? "<small>" + time(x.duration) + " · " + x.plays + " 次收听</small>"
+      : "") +
     '</p><div class="ops">' +
     (audio
       ? '<button class="key small" data-action="track" data-value="' +
@@ -72,24 +81,42 @@ function row(x) {
         '"><span data-track-state>播放</span></button>'
       : "") +
     (x.kind === "podcast" && x.status === "accepted"
-      ? button(x.featured ? "移出首页" : "选入首页", "feature", x.id, "key small")
+      ? button(
+          x.featured ? "移出首页" : "选入首页",
+          "feature",
+          x.id,
+          "key small",
+        )
       : "") +
-    button(x.kind === "podcast" ? "编辑" : "审核", "edit", x.id, "key small primary") +
+    button(
+      x.kind === "podcast" ? "编辑" : "审核",
+      "edit",
+      x.id,
+      "key small primary",
+    ) +
     "</div></li>"
   );
 }
-export async function admin() {
+export async function admin(url) {
   if (!state.user?.admin) throw new Error("需要管理员权限");
-  const params = new URLSearchParams(location.search);
-  tab = Object.keys(tabs).includes(params.get("tab")) ? params.get("tab") : "stats";
+  const params = url.searchParams;
+  tab = Object.keys(tabs).includes(params.get("tab"))
+    ? params.get("tab")
+    : "stats";
   filter = params.get("category") || "全部";
   const stats = await api("admin/stats");
   let content = "",
     result;
   if (tab === "stats") {
     const groups = [
-      ["听众与投稿", { users: "登录听众", submissions: "累计投稿", pending: "等待审核" }],
-      ["点播", { podcasts: "播客收听", voices: "语音收听", listeners: "独立听众" }],
+      [
+        "听众与投稿",
+        { users: "登录听众", submissions: "累计投稿", pending: "等待审核" },
+      ],
+      [
+        "点播",
+        { podcasts: "播客收听", voices: "语音收听", listeners: "独立听众" },
+      ],
     ];
     content =
       '<div class="meters">' +
@@ -121,7 +148,7 @@ export async function admin() {
       "admin/items/" +
         tab +
         "?page=" +
-        currentPage() +
+        (params.get("page") || 1) +
         (tab === "letters" && filter !== "全部"
           ? "&category=" + encodeURIComponent(filter)
           : ""),
@@ -130,25 +157,27 @@ export async function admin() {
     items.forEach((x) => tracks.set(x.id, x));
     if (tab !== "voice")
       content +=
-      '<div class="toolbar">' +
-      (tab === "letters"
-        ? '<div class="index-tabs small" role="group" aria-label="分类">' +
-          ["全部", "碎碎念", "答疑解惑"]
-            .map(
-              (t) =>
-                '<button data-action="filterAdmin" data-value="' +
-                t +
-                '" aria-pressed="' +
-                (t === filter) +
-                '">' +
-                t +
-                "</button>",
-            )
-            .join("") +
-          "</div>"
-        : "") +
-      (tab === "podcast" ? button("新建节目草稿", "draft", "", "key primary") : "") +
-      "</div>";
+        '<div class="toolbar">' +
+        (tab === "letters"
+          ? '<div class="index-tabs small" role="group" aria-label="分类">' +
+            ["全部", "碎碎念", "答疑解惑"]
+              .map(
+                (t) =>
+                  '<button data-action="filterAdmin" data-value="' +
+                  t +
+                  '" aria-pressed="' +
+                  (t === filter) +
+                  '">' +
+                  t +
+                  "</button>",
+              )
+              .join("") +
+            "</div>"
+          : "") +
+        (tab === "podcast"
+          ? button("新建节目草稿", "draft", "", "key primary")
+          : "") +
+        "</div>";
     content += items.length
       ? '<ol class="rows">' + items.map(row).join("") + "</ol>"
       : '<p class="empty">这里还没有内容。</p>';
@@ -163,7 +192,7 @@ export async function admin() {
       '<button class="key primary">保存设置</button></form>';
   }
   if (tab === "users") {
-    result = await api("admin/users?page=" + currentPage());
+    result = await api("admin/users?page=" + (params.get("page") || 1));
     users = result.items;
     content =
       '<ol class="rows users">' +
@@ -171,7 +200,9 @@ export async function admin() {
         .map(
           (u) =>
             '<li class="row"><span class="avatar">' +
-            (u.avatar ? '<img src="' + esc(u.avatar) + '" alt="">' : esc([...(u.name || "?")][0])) +
+            (u.avatar
+              ? '<img src="' + esc(u.avatar) + '" alt="">'
+              : esc([...(u.name || "?")][0])) +
             '</span><div class="what"><b>' +
             esc(u.name) +
             "</b><p>@" +
@@ -179,9 +210,16 @@ export async function admin() {
             " · " +
             esc(u.id) +
             '</p></div><p class="flags">' +
-            (u.restricted ? '<span class="chip status-withdrawn">限制投稿</span>' : "") +
+            (u.restricted
+              ? '<span class="chip status-withdrawn">限制投稿</span>'
+              : "") +
             '</p><div class="ops">' +
-            button(u.restricted ? "解除投稿限制" : "限制投稿", "restrict", u.id, "key small") +
+            button(
+              u.restricted ? "解除投稿限制" : "限制投稿",
+              "restrict",
+              u.id,
+              "key small",
+            ) +
             "</div></li>",
         )
         .join("") +
@@ -192,21 +230,45 @@ export async function admin() {
     let until = "";
     if (show?.expires) {
       const end = new Date(show.expires * 1000);
-      until = new Date(end.getTime() - end.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+      until = new Date(end.getTime() - end.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
     }
-    content = '<form class="form narrow" data-form="space" data-id="' + esc(show?.id) + '">' +
-      field("直播标题", "title", show?.title, true) + area("直播简介", "description", show?.description) +
+    content =
+      '<form class="form narrow" data-form="space" data-id="' +
+      esc(show?.id) +
+      '">' +
+      field("直播标题", "title", show?.title, true) +
+      area("直播简介", "description", show?.description) +
       field("X Space 链接", "space_url", show?.space_url, true) +
-      '<label class="field"><span>预计结束时间（可选）</span><input type="datetime-local" name="expires" value="' + until + '"></label>' +
-      '<button class="key primary">' + (show ? "保存直播信息" : "发布直播") + '</button></form>' +
+      '<label class="field"><span>预计结束时间（可选）</span><input type="datetime-local" name="expires" value="' +
+      until +
+      '"></label>' +
+      '<button class="key primary">' +
+      (show ? "保存直播信息" : "发布直播") +
+      "</button></form>" +
       (show ? button("结束直播", "endShow", show.id, "key danger") : "");
-    result = await api("admin/shows?page=" + currentPage());
-    content += "<h3>往期直播</h3>" + (result.items.map(x =>
-      '<details class="original"><summary>' + esc(x.title) + ' · ' + date(x.started) + (x.listed ? ' · 已公开' : ' · 私有') +
-      '</summary><form class="form" data-form="archive" data-id="' + esc(x.id) + '">' +
-      '<label><input type="checkbox" name="listed" ' + (x.listed ? "checked" : "") + '>公开这场档案</label>' +
-      field("回放链接（失效时请清空）", "replay", x.replay) +
-      '<button class="key">保存档案</button></form></details>').join("") || '<p class="empty">还没有往期电波。</p>');
+    result = await api("admin/shows?page=" + (params.get("page") || 1));
+    content +=
+      "<h3>往期直播</h3>" +
+      (result.items
+        .map(
+          (x) =>
+            '<details class="original"><summary>' +
+            esc(x.title) +
+            " · " +
+            date(x.started) +
+            (x.listed ? " · 已公开" : " · 私有") +
+            '</summary><form class="form" data-form="archive" data-id="' +
+            esc(x.id) +
+            '">' +
+            '<label><input type="checkbox" name="listed" ' +
+            (x.listed ? "checked" : "") +
+            ">公开这场档案</label>" +
+            field("回放链接（失效时请清空）", "replay", x.replay) +
+            '<button class="key">保存档案</button></form></details>',
+        )
+        .join("") || '<p class="empty">还没有往期电波。</p>');
   }
   return (
     '<div class="console"><header class="console-head"><h1>电台管理室</h1><p class="status"><span class="lamp ' +
@@ -235,7 +297,17 @@ export async function admin() {
     "</section></div>"
   );
 }
-const refresh = () => window.dispatchEvent(new Event("popstate"));
+const refresh = () => window.dispatchEvent(new Event("admin-change"));
+function editor(html) {
+  const pane = $("#win-admin .client");
+  if (pane)
+    pane.innerHTML =
+      '<div class="document">' +
+      button("‹ 返回管理室", "adminBack") +
+      html +
+      "</div>";
+}
+actions.adminBack = refresh;
 actions.adminTab = (k) => {
   go("/admin?tab=" + encodeURIComponent(k));
 };
@@ -243,7 +315,7 @@ actions.filterAdmin = (k) => {
   go("/admin?tab=letters&category=" + encodeURIComponent(k));
 };
 actions.draft = () =>
-  modal(
+  editor(
     '<h2>新节目草稿</h2><form data-form="draft" class="form">' +
       field("节目标题", "title", "", true) +
       area("简介", "body") +
@@ -251,12 +323,11 @@ actions.draft = () =>
   );
 forms.draft = async (f) => {
   await api("items/podcast", new FormData(f));
-  $("#dialog").close();
   refresh();
 };
 actions.edit = (id) => {
   const x = items.find((i) => i.id === id);
-  modal(
+  editor(
     "<h2>" +
       (tab === "podcast" ? "编辑节目" : "审核投稿") +
       "</h2>" +
@@ -323,44 +394,46 @@ forms.edit = async (f) => {
     });
   }
   await api("admin/items/" + f.dataset.id, data);
-  $("#dialog").close();
   refresh();
 };
 actions.deleteItem = async (id) => {
   if (confirm("永久删除这条内容？")) {
     await api("admin/items/" + id, { remove: true });
-    $("#dialog").close();
     refresh();
   }
 };
 forms.settings = async (f) => {
   await api("admin/settings", Object.fromEntries(new FormData(f)));
-  Object.assign(state, await api("station"));
+  window.dispatchEvent(new Event("station-change"));
   toast("设置已保存");
-  refresh();
 };
-actions.feature = async id => {
-  const episode = items.find(x => x.id === id);
+actions.feature = async (id) => {
+  const episode = items.find((x) => x.id === id);
   await api("admin/featured/" + id, { selected: !episode.featured });
   refresh();
 };
 actions.restrict = async (id) => {
-  const user = users.find(u => u.id === id);
+  const user = users.find((u) => u.id === id);
   await api("admin/users/" + id, { restricted: !user.restricted });
   refresh();
 };
 async function saveShow(key, data) {
   await api("admin/shows" + (key ? "/" + key : ""), data);
-  Object.assign(state, await api("station"));
-  refresh();
+  window.dispatchEvent(new Event("station-change"));
 }
-forms.space = f => {
+forms.space = (f) => {
   const data = Object.fromEntries(new FormData(f));
-  data.expires = data.expires ? Math.floor(new Date(data.expires).getTime()/1000) : null;
+  data.expires = data.expires
+    ? Math.floor(new Date(data.expires).getTime() / 1000)
+    : null;
   return saveShow(f.dataset.id, data);
 };
-forms.archive = f => {
+forms.archive = (f) => {
   const values = new FormData(f);
-  return saveShow(f.dataset.id, {action:"archive", listed:values.has("listed"), replay:values.get("replay")});
+  return saveShow(f.dataset.id, {
+    action: "archive",
+    listed: values.has("listed"),
+    replay: values.get("replay"),
+  });
 };
-actions.endShow = key => saveShow(key, {action:"end"});
+actions.endShow = (key) => saveShow(key, { action: "end" });

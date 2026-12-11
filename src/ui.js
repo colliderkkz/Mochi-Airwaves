@@ -7,13 +7,6 @@ export const esc = (v) =>
         c
       ],
   );
-// Each page is a frequency on the station dial.
-export const channels = {
-  home: { name: "收音机", freq: "87.5" },
-  podcast: { name: "播客", freq: "89.1", desc: "翻一翻录好的旧电波，随时收听。" },
-  letters: { name: "投递箱", freq: "94.3", desc: "把碎碎念和想问的事，写成一封信寄来。" },
-  voice: { name: "留声机", freq: "98.0", desc: "留下一段声音，放上唱盘慢慢转。" },
-};
 export const state = {
   settings: {
     name: "",
@@ -23,7 +16,6 @@ export const state = {
   user: null,
   live: null,
 };
-export const path = () => location.pathname.split("/")[1] || "home";
 export async function api(path, body) {
   const opt =
     body === undefined
@@ -57,14 +49,47 @@ export function modal(html, kind = "") {
   if (!$("#dialog").open) $("#dialog").showModal();
 }
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-export function login() {
+const loginReturnKey = "mochi.x-login.return";
+const currentView = () => location.pathname + location.search;
+function stationView(value) {
+  if (typeof value !== "string" || !value.startsWith("/")) return "/";
+  try {
+    const url = new URL(value, location.origin);
+    if (url.origin === location.origin && ["/", "/letters", "/voice", "/podcast"].includes(url.pathname))
+      return url.pathname + url.search;
+  } catch {}
+  return "/";
+}
+export function beginXLogin(target = currentView()) {
+  if (!state.loginReady) return login(target);
+  try {
+    sessionStorage.setItem(loginReturnKey, JSON.stringify({ from: currentView(), to: stationView(target) }));
+  } catch {}
+  location.assign("/api/auth/login");
+}
+// Only the station marker comes back from OAuth. Navigation stays in the initiating tab.
+export function loginReturn() {
+  const match = /^#x-login=(ok|cancelled|expired|unavailable|failed)$/.exec(location.hash);
+  if (!match) return;
+  const result = match[1] === "ok" && !state.user ? "expired" : match[1];
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(loginReturnKey));
+    sessionStorage.removeItem(loginReturnKey);
+  } catch {}
+  const to = stationView(saved?.to);
+  return { result, to, view: result === "ok" ? to : stationView(saved?.from) };
+}
+export function login(target = currentView(), message = "") {
+  const ready = state.loginReady;
   modal(
-    '<div class="signin"><img class="px-art" src="/art/logo.svg" alt=""><h2>登录<span data-station-name>' +
+    '<div class="signin" data-login-target="' + esc(stationView(target)) + '"><img class="px-art" src="/art/logo.svg" alt=""><h2>' +
+      (ready ? "用 X 登录" : "访客模式") + '<span data-station-name>' +
       esc(state.settings.name) +
-      "</span></h2><p>收听节目、寄信和投递声音，需要先用 X 账号登录。</p>" +
-      (state.loginReady
-        ? '<a class="key primary" href="/api/auth/login">使用 𝕏 账号登录</a>'
-        : '<p class="hint">电台主尚未配置 X 登录。配置完成后即可收听和投稿。</p>') +
+      "</span></h2><p>" + esc(ready ? message || "登录后即可收听节目、写信和投递录音。" : "X 登录暂未开放。你可以继续浏览节目和公开来信。") + "</p>" +
+      (ready
+        ? button("用 X 登录", "beginXLogin", stationView(target || currentView()), "key primary")
+        : button("继续浏览", "dismissLogin")) +
       "</div>",
   );
 }
@@ -92,8 +117,6 @@ export const time = (n) =>
   String(Math.floor((n || 0) % 60)).padStart(2, "0");
 export const icon = (name) =>
   `<svg class="i" aria-hidden="true"><use href="/art/icons.svg#${name}"/></svg>`;
-export const head = (k, aside = "", art = "") =>
-  `<header class="channel-head">${art}<div class="channel-copy"><h1>${channels[k].name}</h1><p>${channels[k].desc}</p></div>${aside}</header>`;
 export const button = (label, action, value = "", cls = "key") =>
   `<button class="${cls}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
 export const field = (label, name, value = "", required = false) =>
@@ -110,7 +133,6 @@ export function go(page) {
 }
 export const tracks = new Map();
 
-export const currentPage = () => new URLSearchParams(location.search).get("page") || "1";
 export function pager(result, action = "page") {
   const { page, size, total } = result;
   if (total <= size && page === 1) return "";
@@ -126,8 +148,3 @@ export function pager(result, action = "page") {
     "</nav>"
   );
 }
-actions.page = (value) => {
-  const url = new URL(location.href);
-  url.searchParams.set("page", value);
-  go(url.pathname + url.search);
-};

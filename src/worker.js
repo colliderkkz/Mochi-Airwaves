@@ -64,16 +64,19 @@ async function route(r, e) {
   }
   if (area === "archive" && r.method === "GET") return json(await archive(e, url.searchParams, false));
   if (!u) fail(401, "请先使用 X 账号登录");
-  if (area === "mine" && r.method === "GET")
+  if (area === "mine" && r.method === "GET") {
+    const kind = url.searchParams.get("kind");
+    if (kind && !["voice","letters"].includes(kind)) fail(400,"投稿类型无效");
     return json(
       await pageRows(
         e,
         url.searchParams,
-        "SELECT id,kind,title,body,status,reply,created FROM items WHERE owner=? AND kind!='podcast'",
+        "SELECT id,kind,title,body,status,reply,created FROM items WHERE owner=? AND kind!='podcast'" + (kind ? " AND kind=?" : ""),
         " ORDER BY created DESC,id DESC",
-        u.id,
+        u.id, ...(kind ? [kind] : []),
       ),
     );
+  }
   if (area === "mine" && r.method === "POST") {
     const result = await query(
       e,

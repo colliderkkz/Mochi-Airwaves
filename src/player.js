@@ -1,15 +1,4 @@
-import {
-  $,
-  actions,
-  api,
-  channels,
-  esc,
-  icon,
-  state,
-  time,
-  toast,
-  tracks,
-} from "./ui.js";
+import { $, actions, api, state, toast, tracks } from "./ui.js";
 const el = $("#audio");
 export const player = { key: null, title: "" };
 let ticket,
@@ -25,98 +14,20 @@ export function volume(v) {
   el.volume = v;
   document.querySelectorAll("[data-volume]").forEach((i) => (i.value = v));
 }
-// dial position, in radio-art pixels, for a frequency on the 88-106 scale
-const tune = (f) => (56 + (f - 88) * 2.83).toFixed(1);
-let lastArm = -1;
 function signal() {
-  window.dispatchEvent(new Event("radio-state"));
   const playing = audible();
-  const kind = tracks.get(player.key)?.kind;
   document.body.classList.toggle("playing", playing);
   document.body.classList.toggle("on-air", !!state.live);
-  document.body.style.setProperty(
-    "--tuned",
-    tune(Number(channels[playing && channels[kind] ? kind : "home"].freq)),
-  );
-  document.querySelectorAll("[data-action=track]").forEach((b) => {
-    const active = b.dataset.value === player.key;
-    b.setAttribute("aria-pressed", String(active && playing));
-    b.closest("li")?.classList.toggle("current", active && !!player.title);
-    b.querySelector("[data-track-state]").textContent =
-      active && playing ? "暂停" : active && !el.ended ? "继续" : "播放";
-  });
-  const voice = tracks.get(player.key)?.kind === "voice";
-  const deck = $(".phono");
-  if (deck) {
-    const spinning = voice && playing;
-    deck.classList.toggle("spinning", spinning);
-    deck.classList.toggle("loaded", voice && !!player.title);
-    const progress =
-      voice && Number.isFinite(el.duration) && el.duration
-        ? el.currentTime / el.duration
-        : 0;
-    // frame 0 is the rest, frames 1..8 track the groove from edge to label
-    const arm = spinning ? 1 + Math.min(7, Math.floor(progress * 8)) : 0;
-    if (arm !== lastArm) deck.querySelector(".deck").style.setProperty("--arm", arm);
-    lastArm = arm;
-    const first = tracks.get(
-      deck.querySelector("[data-action=disc]")?.dataset.value,
-    );
-    deck.querySelector("[data-disc-title]").textContent = voice
-      ? player.title
-      : first?.title || (first ? "听众的声音" : "唱盘还空着");
-    deck.querySelector("[data-disc-state]").textContent = voice
-      ? playing
-        ? "唱针已落下，正在播放"
-        : el.ended
-          ? "这一面播完了"
-          : "唱针已抬起，暂停中"
-      : first
-        ? "从唱片架上挑一段声音。"
-        : "还没有公开的声音投稿。";
-    deck.querySelector("[data-disc-time]").textContent = voice
-      ? time(el.currentTime) + " / " + time(el.duration)
-      : "";
-    const key = deck.querySelector("[data-action=disc]");
-    if (key) key.textContent = voice && playing ? "暂停唱片" : "播放唱片";
-  } else lastArm = -1;
-  const lcd = player.title ? time(el.currentTime) : channels.home.freq;
-  document.querySelectorAll("[data-lcd]").forEach((n) => (n.textContent = lcd));
-  document
-    .querySelectorAll('[data-action="toggle"]')
-    .forEach((b) => b.setAttribute("aria-pressed", String(!el.paused)));
-  if ($("#seek")) {
-    $("#seek").max = Number.isFinite(el.duration) ? el.duration : 1;
-    $("#seek").value = el.currentTime || 0;
-    $("#seek").style.setProperty("--p", ($("#seek").value / $("#seek").max) * 100 + "%");
+  for (const b of document.querySelectorAll("[data-action=track]")) {
+    const selected = b.dataset.value === player.key;
+    b.setAttribute("aria-pressed", String(selected && playing));
+    b.closest("li")?.classList.toggle("current", selected);
+    const label = b.querySelector("[data-track-state]");
+    if (label)
+      label.textContent =
+        selected && playing ? "暂停" : selected && !el.ended ? "继续" : "播放";
   }
-  if ($("#elapsed")) $("#elapsed").textContent = time(el.currentTime);
-  if ($("#duration")) $("#duration").textContent = time(el.duration);
-}
-function dock() {
-  const d = $("#dock"),
-    kind = tracks.get(player.key)?.kind;
-  d.hidden = !player.title;
-  document.body.classList.toggle("dock-visible", !d.hidden);
-  d.dataset.kind = kind || "preview";
-  d.innerHTML =
-    '<button class="key toggle" data-action="toggle" aria-label="播放或暂停">' +
-    icon("play") +
-    icon("pause") +
-    '</button><div class="np"><small><i class="lamp"></i><i class="eq" aria-hidden="true"><b></b><b></b><b></b><b></b></i>' +
-    (channels[kind] ? "FM " + channels[kind].freq + " · " + channels[kind].name : "本地试听") +
-    "</small><b>" +
-    esc(player.title) +
-    "</b></div>" +
-    '<div class="seek"><span id="elapsed">0:00</span><input id="seek" aria-label="播放进度" type="range" step=".1" value="0"><span id="duration">0:00</span></div>' +
-    '<label class="vol" title="音量">' +
-    icon("vol") +
-    '<input data-volume aria-label="音量" type="range" min="0" max="1" step=".01" value="' +
-    el.volume +
-    '"></label><button class="key close-player" data-action="closePlayer" aria-label="关闭播放器">' +
-    icon("close") +
-    "</button>";
-  signal();
+  window.dispatchEvent(new Event("radio-state"));
 }
 export async function stop() {
   session++;
@@ -129,8 +40,7 @@ export async function stop() {
   localUrl = null;
   player.key = null;
   player.title = "";
-  dock();
-
+  signal();
 }
 export async function preview(blob) {
   const version = session + 1;
@@ -139,7 +49,7 @@ export async function preview(blob) {
   localUrl = URL.createObjectURL(blob);
   el.src = localUrl;
   player.title = "投稿试听";
-  dock();
+  signal();
   await el.play();
 }
 actions.closePlayer = stop;
@@ -165,11 +75,9 @@ actions.track = async (key) => {
     "/api/media/" +
     key +
     (ticket ? "?ticket=" + encodeURIComponent(ticket) : "");
-  dock();
+  signal();
   await el.play();
 };
-actions.disc = (id) =>
-  actions.track(tracks.get(player.key)?.kind === "voice" ? player.key : id);
 actions.toggle = async () => {
   if (player.key && (el.ended || el.error)) return actions.track(player.key);
   if (!player.title) {
@@ -204,7 +112,12 @@ el.ontimeupdate = () => {
   last = t;
   if (d > 0 && d < 1.6 && !el.seeking) {
     heard += d;
-    if (flowing) window.dispatchEvent(new CustomEvent("radio-progress",{detail:{seconds:d,id:player.key}}));
+    if (flowing)
+      window.dispatchEvent(
+        new CustomEvent("radio-progress", {
+          detail: { seconds: d, id: player.key },
+        }),
+      );
   }
   if (ticket && heard >= threshold) {
     const value = ticket;
@@ -218,10 +131,10 @@ el.ontimeupdate = () => {
 el.onerror = () => {
   flowing = false;
   signal();
-  if (el.getAttribute("src")) toast("音频暂不可用，可能已撤回或媒体额度已用完，请稍后重试");
+  if (el.getAttribute("src"))
+    toast("音频暂不可用，可能已撤回或媒体额度已用完，请稍后重试");
 };
 document.addEventListener("input", (e) => {
   if (e.target.matches("[data-volume]")) volume(Number(e.target.value));
-  if (e.target.id === "seek") el.currentTime = Number(e.target.value);
 });
 export { signal };

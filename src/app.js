@@ -1,471 +1,207 @@
 import "./style.css";
-import { chrome, desktop, detail, mount } from "./desktop.js";
-import { turntable } from "./equipment.js";
 import {
   $,
   actions,
   api,
-  area,
   button,
-  calm,
-  currentPage,
-  pager,
-  channels,
-  clock,
-  day,
-  date,
-  empty,
+  beginXLogin,
   esc,
-  field,
   forms,
   go,
-  head,
-  icon,
   login,
-  modal,
-  path,
+  loginReturn,
   state,
-  time,
   toast,
-  tracks,
 } from "./ui.js";
-import { player, preview, signal, stop } from "./player.js";
-import { cancelRecording, record } from "./record.js";
+import {
+  activeApp,
+  boot,
+  client,
+  hasApp,
+  openApp,
+  shell,
+} from "./window-manager.js";
+import { radioPane, profilePane, updateStats } from "./desktop.js";
+import { inbox, podcast, liveArchive } from "./channels.js";
+import {
+  draftForm,
+  forgetDrafts,
+  registerSubmission,
+  releaseMic,
+} from "./submissions.js";
+import { signal, stop } from "./player.js";
 import { admin } from "./admin.js";
-let recorded,
-  recordClock,
-  routeVersion = 0;
-const playKey = (x) =>
-  '<button class="key play" data-action="track" data-value="' +
-  esc(x.id) +
-  '">' +
-  icon("play") +
-  icon("pause") +
-  "<span data-track-state>播放</span></button>";
-const stats = (x) =>
-  "<span>" + time(x.duration) + "</span>" + (x.plays ? "<span>" + x.plays + " 次收听</span>" : "");
-// the title (or a letter's date) is the item's own link
-const permalink = (x, text) =>
-  '<a href="/' + x.kind + "?item=" + encodeURIComponent(x.id) + '">' + text + "</a>";
-function tape(x, n) {
+
+const locations = new Map(),
+  revisions = new Map();
+let started = false,
+  stationRequest = 0,
+  expiry,
+  adminQueue = Promise.resolve();
+const publicApps = new Set(["home", "letters", "voice", "podcast", "admin"]);
+const root = (id) => (id === "home" || !publicApps.has(id) ? "/" : "/" + id);
+const address = (id) => locations.get(id) || root(id);
+const routeUrl = (id) => new URL(address(id), location.origin);
+function reflect(id) {
+  const href = address(id);
+  if (location.pathname + location.search !== href || history.state?.app !== id)
+    history.replaceState({ app: id }, "", href);
+  document.body.dataset.page = id;
+}
+function setView(id, href) {
+  locations.set(id, href);
+  if (activeApp() === id) reflect(id);
+  if (client(id)) return renderPane(id);
+}
+function visitLocation() {
+  const route = location.pathname + location.search,
+    id = history.state?.app || location.pathname.split("/")[1] || "home";
+  if (!hasApp(id)) return go("/");
+  const mounted = !!client(id);
+  locations.set(id, route);
+  openApp(id);
+  if (mounted) renderPane(id);
+}
+function navigateIcon(id) {
+  const href = address(id);
+  if (location.pathname + location.search !== href)
+    history.pushState({ app: id }, "", href);
+  openApp(id);
+}
+function systemPane(id) {
+  if (id === "settings")
+    return (
+      '<div class="reader"><label>播放音量 <input type="range" data-volume min="0" max="1" step=".01" value="' +
+      $("#audio").volume +
+      '"></label><p>' +
+      button("恢复默认桌面布局", "resetLayout") +
+      "</p></div>"
+    );
   return (
-    '<li class="tape hue-' +
-    (n % 4) +
-    '"><img class="cover" src="' +
-    esc(x.cover || "/art/cover.svg") +
-    '" alt="" loading="lazy"><div class="label"><p class="meta"><span>' +
-    (n ? "第 " + n + " 卷" : "节目") +
-    "</span><time>" +
-    day(x.published || x.created) +
-    "</time></p><h3>" +
-    permalink(x, esc(x.title)) +
-    "</h3>" +
-    (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
-    '<footer class="controls">' +
-    playKey(x) +
-    '<i class="reels" aria-hidden="true"></i>' +
-    stats(x) +
-    "</footer></div></li>"
+    '<div class="reader"><h2>帮助与说明</h2><p>' +
+    esc(state.settings.intro) +
+    "</p><p>" +
+    esc(state.settings.notice) +
+    "</p><p>拖动标题栏移动窗口，拖动边缘调整大小。双击标题栏可以最大化或还原。</p></div>"
   );
 }
-function sleeve(x, n) {
-  return (
-    '<li class="sleeve hue-' +
-    (n % 4) +
-    '"><i class="cover" aria-hidden="true"></i><div><h3>' +
-    permalink(x, esc(x.title || x.author + "的声音")) +
-    '</h3><p class="meta"><span>' +
-    esc(x.author) +
-    "</span><time>" +
-    day(x.published || x.created) +
-    "</time></p>" +
-    (x.body ? "<p>" + esc(x.body) + "</p>" : "") +
-    '</div><footer class="controls">' +
-    playKey(x) +
-    stats(x) +
-    "</footer></li>"
-  );
-}
-function letter(x) {
-  return (
-    '<article class="letter"><span class="stamp" data-kind="' +
-    esc(x.category) +
-    '">' +
-    esc(x.category) +
-    "</span><p>" +
-    esc(x.body) +
-    '</p><p class="sign">' +
-    esc(x.author) +
-    "　" +
-    permalink(x, day(x.published || x.created)) +
-    "</p>" +
-    (x.reply ? '<div class="reply"><b>台主回信</b><p>' + esc(x.reply) + "</p></div>" : "") +
-    "</article>"
-  );
-}
-async function collection(k) {
-  const params = new URLSearchParams(location.search);
-  const key = params.get("item");
-  if (key) {
-    const item = await api("items/" + k + "/" + encodeURIComponent(key));
-    tracks.set(item.id, item);
-    const card =
-      k === "letters"
-        ? letter(item)
-        : k === "voice"
-          ? '<ol class="sleeves">' + sleeve(item, 1) + "</ol>"
-          : '<ol class="tapes">' + tape(item, null) + "</ol>";
-    return head(k) + card + '<a class="key" href="/' + k + '">返回频道</a>';
+async function content(id, url) {
+  if (id === "home")
+    return url.searchParams.has("archive") ? liveArchive(url) : radioPane();
+  if (id === "profile") {
+    if (url.searchParams.has("account") && state.user)
+      return (
+        '<div class="reader">' +
+        button("‹ 返回档案", "showStats") +
+        "<h2>" +
+        esc(state.user.name) +
+        '</h2><p><a target="_blank" rel="noopener noreferrer" href="https://x.com/' +
+        encodeURIComponent(state.user.handle) + '">@' + esc(state.user.handle) + '</a>' +
+        '</p><a href="/letters?view=mine">我的来信</a> · <a href="/voice?view=mine">我的语音</a><p>' +
+        button("退出登录", "logout") +
+        "</p></div>"
+      );
+    return profilePane();
   }
-  const filter = params.get("category") || "全部";
-  const query = new URLSearchParams({ page: currentPage() });
-  if (k === "letters" && filter !== "全部") query.set("category", filter);
-  const result = await api("items/" + k + "?" + query);
-  const data = result.items;
-  data.forEach((x) => tracks.set(x.id, x));
-  const n = (i) => result.total - (result.page - 1) * result.size - i;
-  if (k === "podcast")
-    return (
-      head(
-        k,
-        '<p class="tally">' +
-          result.total +
-          ' 卷磁带 · <a href="/api/feed.xml">RSS 订阅</a></p>',
-        '<img class="px-art shelf" src="/art/shelf.svg" alt="">',
-      ) +
-      (data.length
-        ? '<ol class="tapes">' + data.map((x, i) => tape(x, n(i))).join("") + "</ol>"
-        : empty("第一卷磁带还在录制中。节目发布后会出现在这里。")) +
-      pager(result)
-    );
-  if (k === "voice")
-    return (
-      head(k, button("投递一段声音", "compose", k, "key primary")) +
-      turntable(data[0]) +
-      '<h2 class="shelf-title">唱片架<small>' +
-      result.total +
-      " 张</small></h2>" +
-      (data.length
-        ? '<ol class="sleeves">' + data.map((x, i) => sleeve(x, n(i))).join("") + "</ol>"
-        : empty("唱片架上还空着。录一段声音，成为第一张唱片吧。")) +
-      pager(result)
-    );
-  return (
-    head(
-      k,
-      button("写一封信", "compose", k, "key primary"),
-      '<img class="px-art mailbox" src="/art/mailbox.svg" alt="挂在墙上的淡紫色邮筒，上方有一盏小灯">',
-    ) +
-    '<div class="index-tabs" role="group" aria-label="按分类查看">' +
-    ["全部", "碎碎念", "答疑解惑"]
-      .map(
-        (c) =>
-          '<button data-action="filter" data-value="' +
-          c +
-          '" aria-pressed="' +
-          (c === filter) +
-          '">' +
-          c +
-          "</button>",
-      )
-      .join("") +
-    "</div>" +
-    (data.length
-      ? '<div class="letters">' + data.map(letter).join("") + "</div>"
-      : empty(
-          filter !== "全部"
-            ? "这个分类里还没有公开来信。"
-            : "信箱还空着。台主读过并采纳的来信会出现在这里。",
-        )) +
-    pager(result)
-  );
+  if (id === "podcast") return podcast(url);
+  if (id === "voice" || id === "letters") return inbox(id, url);
+  if (id === "admin") {
+    // The review/edit actions share the currently loaded admin list.
+    const job = adminQueue.then(() => admin(url));
+    adminQueue = job.catch(() => {});
+    return '<div class="document">' + (await job) + "</div>";
+  }
+  return systemPane(id);
 }
-async function render() {
-  if (path() === "live") history.replaceState({}, "", "/");
-  const version = ++routeVersion,
-    k = path();
-  chrome();
-  document.body.dataset.page = k;
-  $("#app").setAttribute("aria-busy", "true");
-  if ($("#app").dataset.page !== k)
-    $("#app").innerHTML = '<p class="tuning" role="status">正在调谐…</p>';
-  const fresh = $("#app").dataset.page !== k;
-  $("#app").dataset.page = k;
+async function renderPane(id) {
+  const pane = client(id);
+  if (!pane) return;
+  const token = (revisions.get(id) || 0) + 1;
+  revisions.set(id, token);
+  const url = routeUrl(id);
+  pane.setAttribute("aria-busy", "true");
   try {
-    let html;
-    if (k === "home" && new URLSearchParams(location.search).has("archive")) {
-      const result = await api("archive?page=" + currentPage());
-      html = '<header class="channel-head"><div class="channel-copy"><h1>往期直播</h1><p>在 X Space 播出过的夜晚。</p></div></header>' +
-        (result.items.length
-          ? '<div class="shows">' + result.items.map(x => '<article class="show"><p class="meta">' + day(x.started) + ' ' + clock(x.started) + '</p><h2>' + esc(x.title) + '</h2>' +
-            (x.description ? '<p>' + esc(x.description) + '</p>' : '') +
-            (x.replay ? '<a class="key small" target="_blank" rel="noopener noreferrer" href="' + esc(x.replay) + '">前往 X Space 收听回放</a>' : '') +
-            '</article>').join("") + '</div>'
-          : empty("尚无公开的往期直播。")) + pager(result);
-    } else if (k === "home") html = "";
-    else if (k === "admin") html = await admin();
-    else if (channels[k]) html = await collection(k);
-    else
-      html =
-        '<div class="static"><h1>这个频率没有信号</h1><p>也许电波走丢了。</p><a class="key" href="/">回到收音机</a></div>';
-    const isDetail = Boolean(html);
-    const workspace = await desktop();
-    if (version === routeVersion) {
-      const detailName = {home:"往期直播",admin:"管理室",podcast:"节目档案",letters:"公开来信",voice:"公开语音"};
-      $("#app").innerHTML = workspace + (isDetail ? detail(detailName[k] || "电台",html) : "");
-      mount(isDetail, fresh || !document.body.dataset.route || document.body.dataset.route !== location.href);
-      document.body.dataset.route = location.href;
-      $("#app").classList.toggle("arrive", fresh && !calm());
-      signal();
-      $("#app .rail [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
+    const html = await content(id, url);
+    if (revisions.get(id) !== token || client(id) !== pane) return;
+    pane.innerHTML = html;
+    const slot = pane.querySelector("[data-draft-slot]");
+    if (slot) slot.append(draftForm(id));
+    pane.scrollTop = 0;
+    signal();
+    if (id === "profile") updateStats();
   } catch (err) {
-    if (version === routeVersion)
-      $("#app").innerHTML =
-        '<div class="static" role="alert"><h1>信号中断</h1><p>' +
+    if (revisions.get(id) === token && client(id) === pane)
+      pane.innerHTML =
+        '<div class="reader" role="alert">' +
         esc(err.message) +
-        "</p>" +
-        button("重新连接", "retry") +
+        " " +
+        button("重新连接", "retry", id) +
         "</div>";
   } finally {
-    if (version === routeVersion) $("#app").removeAttribute("aria-busy");
+    if (revisions.get(id) === token) pane.removeAttribute("aria-busy");
   }
 }
-actions.retry = () => refresh(true);
-actions.openChannel = (k) => {
-  go("/" + k);
-};
-actions.login = login;
-actions.profile = () =>
-  modal(
-    '<div class="signin">' +
-      (state.user.avatar
-        ? '<img class="avatar" src="' + esc(state.user.avatar) + '" alt="">'
-        : "") +
-      "<h2>" +
-      esc(state.user.name) +
-      "</h2><p>@" +
-      esc(state.user.handle) +
-      '</p><div class="row">' +
-      button("我的投稿", "mine", 1, "key primary") +
-      button("退出登录", "logout") +
-      "</div></div>",
-  );
-let minePage = 1;
-const submissionStates = {
-  pending: "待审核",
-  accepted: "已采纳",
-  rejected: "未采纳",
-  withdrawn: "已撤回",
-};
-actions.mine = async (page = 1) => {
-  const result = await api("mine?page=" + page);
-  minePage = result.page;
-  modal(
-    "<h2>我的投稿</h2>" +
-      (result.items
-        .map(
-          (x) =>
-            '<article class="original"><b>' +
-            esc(x.title || (x.kind === "voice" ? "语音投稿" : "文字来信")) +
-            "</b> · " +
-            submissionStates[x.status] +
-            " · " +
-            day(x.created) +
-            "<p>" +
-            esc(x.body) +
-            "</p>" +
-            (x.reply ? "<p>台主回复：" + esc(x.reply) + "</p>" : "") +
-            (x.status !== "withdrawn" ? button("撤回投稿", "withdraw", x.id) : "") +
-            "</article>",
-        )
-        .join("") || empty("还没有投稿。")) +
-      pager(result, "mine"),
-  );
-};
-actions.withdraw = async (id) => {
-  if (!confirm("撤回这份投稿？撤回后将无法再次公开。")) return;
-  await api("mine/" + id, {});
-  await render();
-  await actions.mine(minePage);
-};
+function closePane(id) {
+  revisions.set(id, (revisions.get(id) || 0) + 1);
+  locations.delete(id);
+  if (id === "voice") releaseMic();
+}
+actions.login = (target) => login(target || undefined);
+actions.dismissLogin = () => $("#dialog").close();
+actions.beginXLogin = (target) => beginXLogin(target || undefined);
+actions.openAdmin = () => navigateIcon("admin");
+actions.openChannel = navigateIcon;
+actions.account = () =>
+  state.user ? setView("profile", "/?account=1") : beginXLogin("/?account=1");
+actions.showStats = () => setView("profile", "/");
+actions.retry = (id) => renderPane(id);
 actions.logout = async () => {
   await api("auth/logout", {});
+  forgetDrafts(state.user?.id);
   await stop();
   location.assign("/");
 };
-actions.filter = (k) => {
-  go(k === "全部" ? "/letters" : "/letters?category=" + encodeURIComponent(k));
+actions.withdraw = async (id, node) => {
+  if (!confirm("撤回这份投稿？撤回后将无法再次公开。")) return;
+  const owner = node.closest("[data-win]").dataset.win;
+  await api("mine/" + encodeURIComponent(id), {});
+  await renderPane(owner);
 };
-const choice = (name, options) =>
-  '<div class="choices">' +
-  options
-    .map(
-      ([value, label, hint], i) =>
-        '<label><input type="radio" name="' +
-        name +
-        '" value="' +
-        value +
-        '"' +
-        (i ? "" : " checked") +
-        "><span>" +
-        label +
-        (hint ? "<small>" + hint + "</small>" : "") +
-        "</span></label>",
-    )
-    .join("") +
-  "</div>";
-const signature = () =>
-  '<fieldset><legend>署名</legend>' +
-  choice("anonymous", [
-    ["", esc(state.user.name)],
-    ["on", "匿名", "台主仍可看到投稿账号"],
-  ]) +
-  "</fieldset>";
-actions.compose = (k) => {
-  if (!state.user) return login();
-  recorded = null;
-  if (k === "letters")
-    return modal(
-      '<form data-form="submitItem" data-kind="letters" class="form letter-form"><h2>写一封信</h2><fieldset><legend>分类</legend>' +
-        choice("category", [
-          ["碎碎念", "碎碎念", "今天的心情、路上的小事"],
-          ["答疑解惑", "答疑解惑", "想请台主聊一聊的问题"],
-        ]) +
-        '</fieldset><label class="paper"><span class="sr">来信正文</span><textarea name="body" maxlength="5000" required placeholder="亲爱的电台："></textarea></label>' +
-        signature() +
-        '<p class="hint">寄出的信会先由台主读过，采纳后才会公开。</p><button class="key primary">' +
-        icon("letter") +
-        "投进信箱</button></form>",
-      "paper-dialog",
-    );
-  modal(
-    '<form data-form="submitItem" data-kind="voice" class="form voice-form"><h2>投递一段声音</h2>' +
-      '<fieldset class="recorder"><legend>声音<small>最长 90 秒，3 MiB 以内</small></legend><div class="rec-row"><button type="button" class="rec" data-action="record">' +
-      icon("record") +
-      '<span>麦克风录制</span></button><label class="file key">' +
-      icon("upload") +
-      '<span>上传文件</span><input type="file" name="audio" accept=".wav,.mp3,.ogg,.flac"></label><span class="rec-time" id="recTime"></span></div><div class="rec-row take"><button type="button" class="key" data-action="preview" hidden>' +
-      icon("play") +
-      '<span>试听</span></button><small id="recStatus" role="status"></small></div></fieldset>' +
-      field("标题（选填）", "title") +
-      area("说明（选填）", "body") +
-      signature() +
-      '<button class="key primary">提交审核</button></form>',
-  );
+registerSubmission((id) => setView(id, "/" + id + "?view=mine"));
+actions.page = (page, node) => {
+  const id = node.closest("[data-win]").dataset.win,
+    url = routeUrl(id);
+  url.searchParams.set("page", page);
+  go(url.pathname + url.search);
 };
-actions.record = async () => {
-  const b = $("[data-action=record]");
-  const form = b.form,
-    label = b.querySelector("span");
-  const controls = [
-    form.querySelector("[name=audio]"),
-    form.querySelector("[data-action=preview]"),
-    form.querySelector("button.primary"),
-  ];
-  const busy = (value) => controls.forEach((n) => (n.disabled = value));
-  const tick = (on) => {
-    clearInterval(recordClock);
-    const start = Date.now();
-    if ($("#recTime")) $("#recTime").textContent = on ? "0:00" : "";
-    if (on)
-      recordClock = setInterval(() => {
-        if ($("#recTime")) $("#recTime").textContent = time((Date.now() - start) / 1000);
-      }, 500);
-  };
-  busy(true);
-  try {
-    const on = await record(
-      (file) => {
-        busy(false);
-        recorded = file;
-        if ($("#recStatus")) {
-          form.querySelector("[data-action=preview]").hidden = false;
-          $("#recStatus").textContent = "录制完成，可试听或重录";
-          $("[name=audio]").value = "";
-          label.textContent = "重新录制";
-        }
-      },
-      (e) => {
-        busy(false);
-        toast(e.message);
-      },
-    );
-    if (on === null || !b.isConnected) return;
-    b.classList.toggle("on", on);
-    label.textContent = on ? "停止录制" : "麦克风录制";
-    $("#recStatus").textContent = on ? "正在录音…" : "正在处理声音…";
-    tick(on);
-  } catch (err) {
-    busy(false);
-    throw err;
-  }
-};
-actions.preview = async () => {
-  const file = recorded || $("[name=audio]").files[0];
-  if (!file) throw new Error("请先上传或录制音频");
-  await preview(file);
-};
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-forms.submitItem = async (f) => {
-  const data = new FormData(f);
-  if (recorded) data.set("audio", recorded);
-  await api("items/" + f.dataset.kind, data);
-  if (!calm()) {
-    const letter = f.dataset.kind === "letters";
-    // fold the page into an envelope and drop it through the slot
-    $("#modal").innerHTML =
-      '<div class="posting" role="status"><div class="drop"><img class="px-art" src="/art/' +
-      (letter ? "envelope" : "cover") +
-      '.svg" alt=""></div><i class="slot"></i><p>' +
-      (letter ? "信已投进信箱。" : "声音已投递。") +
-      "</p></div>";
-    await pause(1500);
-  }
-  $("#dialog").close();
-  toast(
-    f.dataset.kind === "letters"
-      ? "信已寄出，台主读过后会决定是否公开。"
-      : "你的电波已被接收，正在等待台主审核。",
-  );
-};
-document.addEventListener("change", (e) => {
-  if (e.target.matches("input[name=audio]")) {
-    recorded = null;
-    const name = e.target.files[0]?.name;
-    if ($("#recStatus")) $("#recStatus").textContent = name ? "已选择 " + name : "";
-    const take = e.target.form?.querySelector("[data-action=preview]");
-    if (take) take.hidden = !name;
-  }
-});
-$("#dialog").onclose = () => {
-  cancelRecording();
-  clearInterval(recordClock);
-  recorded = null;
-  if (player.title === "投稿试听") stop();
-};
-$(".close").onclick = () => $("#dialog").close();
+$("#dialog .close").onclick = () => $("#dialog").close();
 document.addEventListener("click", async (e) => {
   const a = e.target.closest("a");
   if (
     a &&
-    !e.ctrlKey &&
     !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
     a.origin === location.origin &&
+    !a.target &&
     !a.pathname.startsWith("/api/")
   ) {
     e.preventDefault();
-    $("#dialog").close();
-
-    go(a.pathname + a.search + a.hash);
-    return;
+    if (a.dataset.open) return navigateIcon(a.dataset.open);
+    if (
+      a.search.includes("view=") &&
+      ["mine", "compose"].includes(new URL(a.href).searchParams.get("view")) &&
+      !state.user
+    )
+      return login(a.pathname + a.search);
+    return go(a.pathname + a.search);
   }
   const b = e.target.closest("[data-action]");
   if (!b) return;
   e.preventDefault();
   b.disabled = true;
   try {
-    await actions[b.dataset.action]?.(b.dataset.value);
+    await actions[b.dataset.action]?.(b.dataset.value, b);
   } catch (err) {
     toast(err.message);
   } finally {
@@ -476,63 +212,116 @@ document.addEventListener("submit", async (e) => {
   const f = e.target.closest("[data-form]");
   if (!f) return;
   e.preventDefault();
-  const b = e.submitter;
-  if (b) b.disabled = true;
+  if (f.dataset.sending) return;
+  f.dataset.sending = "1";
+  if (e.submitter) e.submitter.disabled = true;
   try {
     await forms[f.dataset.form](f);
   } catch (err) {
     toast(err.message);
   } finally {
-    if (b) b.disabled = false;
+    delete f.dataset.sending;
+    if (e.submitter) e.submitter.disabled = false;
   }
 });
-window.addEventListener("popstate", render);
-let expiryTimer;
-function scheduleExpiry(show) {
-  clearTimeout(expiryTimer);
-  if (!show?.expires) return;
-  const delay = show.expires * 1000 - Date.now();
-  expiryTimer = setTimeout(() => {
-    if (state.live?.id !== show.id || state.live.expires !== show.expires) return;
-    if (Date.now() < show.expires * 1000) return scheduleExpiry(show);
-    state.live = null;
-    signal();
-    if (path() === "home" || path() === "admin") void render();
-  }, Math.max(0, Math.min(delay, 2147483647)));
+window.addEventListener("popstate", visitLocation);
+window.addEventListener("admin-change", () => renderPane("admin"));
+function updateLive() {
+  signal();
+  if (client("home") && !routeUrl("home").searchParams.has("archive"))
+    renderPane("home");
 }
-async function refresh(force = false) {
-  try {
-    const data = await api("station"),
-      changed =
-        JSON.stringify(data.live) !== JSON.stringify(state.live) ||
-        JSON.stringify(data.user) !== JSON.stringify(state.user) ||
-        data.loginReady !== state.loginReady ||
-        (path() === "home" &&
-          JSON.stringify(data.settings) !== JSON.stringify(state.settings));
-    const renamed = data.settings.name !== state.settings.name;
-    Object.assign(state, data);
-    scheduleExpiry(state.live);
-    if (renamed) chrome();
-    if (!data.user && player.title) await stop();
-    const recovered =
-      !$("#connection").hidden &&
-      !!document.querySelector("[data-action=retry]");
-    $("#connection").hidden = true;
-    if (changed || force || recovered) await render();
-  } catch (e) {
-    offline();
-    if (force) {
-      await render();
-      toast(e.message);
-    }
-  }
+function scheduleExpiry() {
+  clearTimeout(expiry);
+  const live = state.live;
+  if (!live?.expires) return;
+  expiry = setTimeout(
+    () => {
+      if (Date.now() < live.expires * 1000) return scheduleExpiry();
+      state.live = null;
+      updateLive();
+      if (
+        client("admin") &&
+        routeUrl("admin").searchParams.get("tab") === "live"
+      )
+        renderPane("admin");
+    },
+    Math.max(0, Math.min(2147483647, live.expires * 1000 - Date.now())),
+  );
 }
 function offline() {
-  $("#connection").hidden = false;
-  $("#connection").textContent = "连接中断，网络恢复后将重新连接。";
+  Object.assign($("#connection"), {
+    hidden: false,
+    textContent: "连接中断，网络恢复后将重新连接。",
+  });
 }
+async function refresh() {
+  const request = ++stationRequest;
+  try {
+    const next = await api("station");
+    if (request !== stationRequest) return;
+    const previousOwner = state.user?.id,
+      identity = previousOwner !== next.user?.id;
+    const changedLive =
+      JSON.stringify(state.live) !== JSON.stringify(next.live);
+    const changedSettings =
+      JSON.stringify(state.settings) !== JSON.stringify(next.settings);
+    const changedLogin = state.loginReady !== next.loginReady;
+    const changedUser =
+      JSON.stringify(state.user) !== JSON.stringify(next.user);
+    Object.assign(state, next);
+    scheduleExpiry();
+    $("#connection").hidden = true;
+    if (!started) {
+      started = true;
+      const returned = loginReturn();
+      if (returned) history.replaceState(null, "", returned.view);
+      const target = location.pathname + location.search;
+      const targetApp = target === "/?account=1" ? "profile" : location.pathname.split("/")[1] || "home";
+      const explicit = target !== "/" && hasApp(targetApp);
+      if (explicit) locations.set(targetApp, target);
+      boot({ open: renderPane, close: closePane, focus: reflect });
+      if (explicit) openApp(targetApp);
+      reflect(activeApp());
+      if (returned) {
+        const messages = {
+          ok: "已登录 @" + (state.user?.handle || ""),
+          cancelled: "已取消 X 登录。",
+          expired: "本次授权已过期，请重新登录。",
+          failed: "未能完成 X 登录，请稍后重试。",
+          unavailable: "电台暂未开放 X 登录。",
+        };
+        if (["ok", "cancelled"].includes(returned.result)) toast(messages[returned.result]);
+        else login(returned.to, messages[returned.result]);
+      }
+      return;
+    }
+    if (identity) {
+      forgetDrafts(previousOwner);
+      if (!state.user) await stop();
+      if (!state.user?.admin && client("admin"))
+        actions.windowCommand("admin/close");
+      for (const id of ["letters", "voice"])
+        if (client(id)) await setView(id, root(id));
+    }
+    if (changedSettings || changedUser || changedLogin) shell();
+    const prompt = $("#dialog[open] [data-login-target]");
+    if (prompt && state.user) $("#dialog").close();
+    else if (prompt && changedLogin) login(prompt.dataset.loginTarget);
+    if (changedLive || changedSettings) updateLive();
+    if ((changedUser || changedLogin) && client("profile")) renderPane("profile");
+    for (const b of document.querySelectorAll("[data-action=retry]"))
+      renderPane(b.dataset.value);
+  } catch {
+    offline();
+  }
+}
+window.addEventListener("online", refresh);
 window.addEventListener("offline", offline);
-window.addEventListener("online", () => refresh());
-window.addEventListener("station-change", () => refresh());
-await refresh(true);
-setInterval(() => refresh(), 10000);
+window.addEventListener("station-change", async () => {
+  const revision = revisions.get("admin");
+  await refresh();
+  if (revision === revisions.get("admin")) await renderPane("admin");
+});
+await refresh();
+setInterval(refresh, 10000);

@@ -105,12 +105,22 @@ test("游客首页、登录提示、移动端布局与服务端权限", async ()
   else { await guest.waitForURL(origin + "/podcast"); await guest.goBack(); }
   await key.waitFor();
   await guest.screenshot({ path: ".local/desktop.png", fullPage: true });
-  await guest.getByRole("link", { name: "全部播客" }).click();
+  await guest.locator('#nav [data-open="podcast"]').click();
   await guest.waitForURL("**/podcast");
   await guest.getByRole("button",{name:"关闭节目档案",exact:true}).last().click();
-  await guest.locator("#identity button").click();
+  await guest.locator("#identity").getByText("访客听众").click();
+  assert.equal(await guest.locator("#identity button, dialog[open]").count(), 0);
+  await guest.locator("#nav [data-open=letters]").click();
+  await guest.locator("#win-letters").getByRole("link",{name:"写一封信"}).click();
   await guest.locator("dialog[open]").waitFor();
-  await guest.locator(".close").click();
+  await guest.getByRole("heading",{name:/访客模式/}).waitFor();
+  assert.equal(await guest.getByRole("button",{name:"用 X 登录"}).count(),0);
+  for (const viewport of [{width:1280,height:850}, {width:375,height:812}]) {
+    await guest.setViewportSize(viewport);
+    assert.ok(await guest.locator("dialog").evaluate(el=>el.scrollWidth <= el.clientWidth));
+  }
+  await guest.getByRole("button",{name:"继续浏览"}).click();
+  await guest.locator('#win-letters [data-value="letters/close"]').click();
   await guest.setViewportSize({ width: 375, height: 812 });
   await guest.screenshot({ path: ".local/mobile.png", fullPage: true });
   assert.equal(
@@ -164,8 +174,14 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
   assert.equal(x.author, "匿名");
   assert.equal(x.reply, "已读");
   assert.ok(!("owner" in x || "handle" in x || "avatar" in x));
-  await guest.goto(origin + "/letters?item=" + letter);
-  await guest.locator(".letter").getByText(uid).waitFor();
+  await guest.goto(origin + "/letters");
+  const row = guest.locator("#win-letters .mail-row").filter({hasText:uid});
+  await row.waitFor();
+  const openCount = await guest.locator("[data-win]").count();
+  await row.click();
+  await guest.locator("#win-letters .letter").getByText(uid).waitFor();
+  assert.equal(await guest.locator("[data-win]").count(),openCount);
+  assert.equal(await guest.locator("dialog[open]").count(),0);
   await ok(request("mine/" + letter, "listener", {}));
   assert.equal((await request("items/letters/" + letter)).status, 404);
   assert.equal(
@@ -176,11 +192,13 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
 });
 test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计数", async () => {
   await listener.goto(origin + "/voice");
-  await listener.getByText("投递一段声音").click();
+  await listener.getByRole("link",{name:"录音投稿",exact:true}).click();
   await listener.getByText("麦克风录制").click();
   await listener.getByText("停止录制").waitFor();
   await new Promise((r) => setTimeout(r, 4000));
-  await listener.getByText("停止录制").click();
+  await listener.locator('#win-voice [data-value="voice/close"]').click();
+  await listener.locator('#nav [data-open="voice"]').click();
+  await listener.locator("#win-voice").getByRole("link",{name:"录音投稿"}).click();
   await listener.getByText("录制完成，可试听或重录").waitFor();
   await listener.locator("[name=title]").fill(uid);
   await listener.getByText("试听", { exact: true }).click();
@@ -188,7 +206,7 @@ test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计�
   await listener.setViewportSize({ width: 375, height: 812 });
   await listener.getByText("提交审核", { exact: true }).click();
   await captureDelivery(listener, "voice");
-  await listener.waitForSelector("dialog[open]", { state: "hidden" });
+  await listener.locator("#win-voice .submission").first().waitFor();
   await listener.setViewportSize({ width: 1280, height: 850 });
   voice = (await ok(request("admin/items/voice", "host"))).find(
     (x) => x.title === uid,
@@ -209,14 +227,14 @@ test("浏览器麦克风录制、试听、私有音频 Range 与跨页播放计�
   assert.equal(suffix.headers.get("Content-Range"), `bytes ${size - 3}-${size - 1}/${size}`);
   assert.equal((await suffix.arrayBuffer()).byteLength, 3);
   assert.equal((await request("media/" + voice, "listener", undefined, { Range: "bytes=" + size + "-" })).status, 416);
-  await listener.reload();
+  await listener.goto(origin+"/voice");
   await listener
     .locator('[data-action=track][data-value="' + voice + '"]')
     .click();
   await listener.waitForFunction(
     () => document.querySelector("audio").currentTime > 0.1,
   );
-  await listener.locator('nav a[href="/letters"]').click();
+  await listener.locator('#nav a[href="/letters"]').click();
   assert.ok(
     await listener.evaluate(() => !document.querySelector("audio").paused),
   );
@@ -259,10 +277,25 @@ test("播客草稿、预览、发布、并发计数去重、下架与删除", as
   await entry.getByRole("button",{name:"选入首页"}).click();
   await entry.getByRole("button",{name:"移出首页"}).waitFor();
   await listener.goto(origin);
-  await listener.locator('[data-action=archiveFilter][data-value="featured"]').click();
+  await listener.locator('#nav [data-open="podcast"]').click();
+  await listener.getByRole("link",{name:/台主选播/}).click();
   const pick = listener.locator("#archive-list li").filter({hasText:"修改后"});
-  await pick.getByRole("button").click();
+  await pick.getByRole("link").waitFor();
+  const windowCount = await listener.locator("[data-win]").count();
+  await pick.getByRole("link").click();
+  const details = listener.locator("#win-podcast article");
+  await details.getByRole("heading", {name:"修改后"}).waitFor();
+  assert.equal(await listener.locator("[data-win]").count(), windowCount);
+  assert.equal(await listener.locator("dialog[open]").count(), 0);
+  await details.getByRole("button").click();
   await listener.waitForFunction(() => !document.querySelector("#audio").paused);
+  assert.equal(await listener.locator(".active-window").getAttribute("data-win"),"podcast");
+  await listener.locator('#nav [data-open="home"]').click();
+  await listener.locator('#win-home [data-value="home/close"]').click();
+  const source = await listener.locator("#audio").evaluate(el=>({url:el.currentSrc,time:el.currentTime}));
+  await listener.waitForFunction(({url,time})=>{const a=document.querySelector("#audio");return a.currentSrc===url && !a.paused && a.currentTime>time;},source);
+  assert.equal(await listener.locator("audio").count(),1);
+  await listener.locator('#nav [data-open="home"]').click();
   await listener.locator("#win-home [data-action=closePlayer]").click();
   await entry.getByRole("button",{name:"移出首页"}).click();
   await entry.getByRole("button",{name:"选入首页"}).waitFor();
@@ -317,6 +350,7 @@ test("后台发布、编辑、结束电波，首页状态及档案公开控制",
     }
   }
   await guest.goto(origin);
+  await guest.locator("#nav [data-open=home]").click();
   await guest.getByText("暂未捕获电波").waitFor();
   await capture("standby");
   await host.goto(origin + "/admin?tab=live");
@@ -369,7 +403,8 @@ test("台名设置同步到页签、任务栏、首页和打开的访客登录�
     await guest.goto(origin);
     await guest.getByRole("button",{name:"START"}).click();
     await guest.getByRole("button",{name:"听众档案…"}).click();
-    await guest.locator("#identity button").click();
+    await guest.locator("#nav [data-open=letters]").click();
+    await guest.locator("#win-letters").getByRole("link",{name:"写一封信"}).click();
     await host.goto(origin + "/admin");
     await host.locator("[data-value=settings]").click();
     await host.locator("[name=name]").fill("夜航试音室");
@@ -418,20 +453,24 @@ test("唱片控制、跨页恢复与网络重连", async () => {
     await listener
       .locator("[data-action=track][data-value='" + voice + "']")
       .click();
-    await listener.locator(".phono.spinning").waitFor();
-    await listener.locator("[data-action=disc]").click();
-    assert.equal(await listener.locator(".spinning").count(), 0);
-    await listener.locator("nav a[href='/podcast']").click();
-    await listener.locator("#dock [data-action=toggle]").click();
-    await listener.locator("nav a[href='/voice']").click();
-    await listener.locator(".phono.spinning").waitFor();
-    await listener.locator("#dock [data-action=closePlayer]").click();
+    await listener.locator('#win-voice [data-action=track][aria-pressed=true]').waitFor();
+    await listener.locator('#win-voice [data-action=track][aria-pressed=true]').click();
+    assert.ok(await listener.locator("#audio").evaluate(el=>el.paused));
+    await listener.locator("#nav a[href='/podcast']").click();
+    await listener.locator('#nav [data-open="home"]').click();
+    await listener.locator("#radio-toggle").click();
+    await listener.locator("#nav a[href='/voice']").click();
+    await listener.locator('#win-voice [data-action=track][aria-pressed=true]').waitFor();
+    await listener.locator('#nav [data-open="home"]').click();
+    await listener.locator("#radio-stop").click();
+    await listener.locator("#nav [data-open=letters]").click();
+    await listener.locator('#win-letters [data-value="letters/close"]').click();
     await listener.context().setOffline(true);
     await listener.locator("#connection").waitFor();
-    await listener.locator("nav a[href='/letters']").click();
+    await listener.locator("#nav a[href='/letters']").click();
     await listener.locator("[data-action=retry]").waitFor();
     await listener.context().setOffline(false);
-    await listener.locator("#win-detail [data-action=compose]").waitFor();
+    await listener.locator('#win-letters a[href="/letters?view=compose"]').waitFor();
   } finally {
     await listener.context().setOffline(false);
     await ok(request("admin/items/" + voice, "host", { status: "withdrawn" }));
@@ -464,14 +503,14 @@ test("快速切换音频时迟到的播放凭证不会抢回播放器", async ()
     });
     await listener.goto(origin + "/podcast");
     await listener
-      .locator('#win-detail [data-action=track][data-value="' + id + '"]')
+      .locator('#win-podcast [data-action=track][data-value="' + id + '"]')
       .click();
     await pending;
-    await listener.locator('nav a[href="/voice"]').click();
+    await listener.locator('#nav a[href="/voice"]').click();
     await listener
       .locator('[data-action=track][data-value="' + voice + '"]')
       .click();
-    await listener.locator(".spinning").waitFor();
+    await listener.locator('#win-voice [data-action=track][aria-pressed=true]').waitFor();
     const returned = listener.waitForResponse((r) =>
       r.url().endsWith("/begin/" + id),
     );
@@ -480,7 +519,7 @@ test("快速切换音频时迟到的播放凭证不会抢回播放器", async ()
     assert.ok(
       (await listener.locator("audio").getAttribute("src")).includes(voice),
     );
-    assert.equal(await listener.locator(".spinning").count(), 1);
+    assert.equal(await listener.locator('#win-voice [data-action=track][aria-pressed=true]').count(), 1);
     await listener.unroute("**/api/begin/" + id);
   } finally {
     await ok(request("admin/items/" + id, "host", { remove: true }));
@@ -502,16 +541,16 @@ async function captureDelivery(page, kind) {
 test("手机端文字投递动画与个人投稿入口", async () => {
   await listener.setViewportSize({ width: 375, height: 812 });
   await listener.goto(origin + "/letters");
-  await listener.getByRole("button", { name: "写一封信" }).click();
+  await listener.getByRole("link", { name: "写一封信" }).click();
   await listener.locator("textarea[name=body]").fill("手机端来信");
   await listener.getByRole("button", { name: "投进信箱" }).click();
   await captureDelivery(listener, "letter");
-  await listener.locator("dialog[open]").waitFor({ state: "hidden" });
+  await listener.locator("#win-letters .submission").first().waitFor();
   await listener.getByRole("button",{name:"START"}).click();
   await listener.getByRole("button",{name:"听众档案…"}).click();
   await listener.locator("#identity button").click();
-  await listener.getByRole("button", { name: "我的投稿" }).click();
-  await listener.locator("dialog").getByText("手机端来信").waitFor();
+  await listener.getByRole("link", { name: "我的来信" }).click();
+  await listener.locator("#win-letters .submission").getByText("手机端来信").first().waitFor();
 });
 test("往期直播可翻过第 100 场", async () => {
   sql(
@@ -521,7 +560,7 @@ test("往期直播可翻过第 100 场", async () => {
     const result = await ok(request("archive?page=6", "listener"));
     assert.equal(result.items[0].id, uid + "-1");
     await listener.goto(origin + "/?archive=1&page=5");
-    await listener.getByRole("button", { name: "下一页" }).click();
+    await listener.getByRole("link", { name: "下一页" }).click();
     await listener.waitForURL(url => url.searchParams.get("page") === "6");
     await listener.getByRole("heading",{name:"分页验收"}).first().waitFor();
   } finally {
@@ -555,6 +594,86 @@ test("拒绝非法直播及回放地址，过期场次自动离开首页", async
     assert.equal((await request("admin/shows/"+id,"host",{action:"archive",listed:true,replay:"https://example.org"})).status,400);
     assert.ok((await ok(request("admin/shows?page=1","host"))).items.some(x=>x.id===id));
   } finally { sql("DELETE FROM shows WHERE id='"+id+"'"); }
+});
+test("触屏单窗口切换、返回与表单草稿", async () => {
+  const ctx = await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  try {
+    await ctx.addCookies(await listener.context().cookies());
+    const page = await ctx.newPage();
+    await page.goto(origin);
+    const open = id=>page.locator("#nav [data-open="+id+"]").tap();
+    const mail = page.locator("#win-letters");
+    await open("letters");
+    await mail.getByRole("link",{name:"写一封信"}).tap();
+    const body=mail.locator("textarea[name=body]");
+    await body.fill("切换后继续写的来信");
+    await mail.getByRole("link",{name:"我的投稿"}).tap();
+    await page.goBack();
+    await body.waitFor();
+    assert.equal(await body.inputValue(),"切换后继续写的来信");
+    await open("voice");
+    const voice=page.locator("#win-voice");
+    await voice.getByRole("link",{name:"录音投稿"}).tap();
+    await voice.locator("[name=title]").fill("声音草稿");
+    await voice.locator("[name=audio]").setInputFiles({name:"draft.wav",mimeType:"audio/wav",buffer:Buffer.from([1,2,3])});
+    await voice.getByRole("link",{name:"公开语音"}).tap();
+    await voice.getByRole("link",{name:"录音投稿"}).tap();
+    assert.equal(await voice.locator("[name=audio]").evaluate(n=>n.files[0].name),"draft.wav");
+    assert.equal(await voice.locator("[name=title]").inputValue(),"声音草稿");
+    await open("letters");
+    assert.equal(await page.locator("[data-win]:visible").count(),1);
+    assert.equal(await body.inputValue(),"切换后继续写的来信");
+    await mail.locator('[data-value="letters/close"]').tap();
+    await open("letters");
+    await mail.getByRole("link",{name:"写一封信"}).tap();
+    assert.equal(await body.inputValue(),"切换后继续写的来信");
+    await page.reload();
+    await body.waitFor();
+    assert.equal(await body.inputValue(),"切换后继续写的来信");
+    assert.equal(await page.locator("dialog[open], .resize-handle:visible").count(),0);
+    await page.screenshot({path:".local/ux-mobile-compose.png"});
+  } finally {await ctx.close();}
+});
+test("X 登录从写信返回，取消与重试保留当前窗口（本地模拟授权）", async () => {
+  const ctx = await browser.newContext();
+  try {
+    const page = await ctx.newPage();
+    await page.route("**/api/station", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: {...await response.json(), loginReady:true} });
+    });
+    let result = "cancelled";
+    await page.route("**/api/auth/login", async route => {
+      if (result === "ok") await ctx.addCookies(await listener.context().cookies());
+      await route.fulfill({status:302, headers:{Location:"/#x-login=" + result}});
+    });
+    await page.goto(origin);
+    const startLogin = page.waitForRequest(req => new URL(req.url()).pathname === "/api/auth/login");
+    await page.locator("#identity").getByRole("button",{name:"用 X 登录"}).click();
+    await startLogin;
+    await page.getByText("已取消 X 登录。").waitFor();
+    await page.goto(origin + "/letters");
+    const mail = page.locator("#win-letters");
+    async function start() {
+      await mail.getByRole("link", {name:"写一封信"}).click();
+      await page.getByRole("dialog").getByRole("button", {name:"用 X 登录"}).click();
+    }
+    await start();
+    await page.getByText("已取消 X 登录。").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/letters");
+    result = "failed";
+    await start();
+    await page.getByText("未能完成 X 登录，请稍后重试。").waitFor();
+    result = "ok";
+    await page.getByRole("dialog").getByRole("button", {name:"用 X 登录"}).click();
+    await mail.locator("textarea[name=body]").waitFor();
+    assert.equal(new URL(page.url()).search, "?view=compose");
+    assert.equal(new URL(page.url()).hash, "");
+    await page.locator("#identity button").click();
+    const account = page.locator("#win-profile");
+    assert.equal(await account.getByRole("link",{name:"@listener"}).getAttribute("href"), "https://x.com/listener");
+    await account.getByRole("button",{name:"退出登录"}).waitFor();
+  } finally { await ctx.close(); }
 });
 test("会话退出生效", async () => {
   await ok(request("auth/logout", "listener", {}));
@@ -598,6 +717,7 @@ test("桌面逻辑画布等比缩放，保留底栏空位和独立原画", async
   const titleHeight = await radio.locator(".caption").evaluate(el => el.offsetHeight);
   assert.equal(titleHeight, 22);
   assert.equal(await guest.locator("#taskbar").evaluate(el => el.offsetHeight), 28);
+  await guest.locator('#nav [data-open="podcast"]').click();
   const widths = await guest.locator(".task-list button").evaluateAll(nodes => nodes.map(el => el.offsetWidth));
   assert.ok(widths[0] > widths[1]);
   const wallpaper = guest.locator("#wallpaper");
@@ -609,4 +729,75 @@ test("桌面逻辑画布等比缩放，保留底栏空位和独立原画", async
   const scaled = await radio.boundingBox();
   assert.ok(Math.abs(scaled.width / original.width - 0.8) < 0.001);
   assert.ok(Math.abs(scaled.height / original.height - 0.8) < 0.001);
+});
+test("窗口单例、四应用焦点、八向缩放、布局记忆与复位", async () => {
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  try {
+    await page.goto(origin);
+    const win=id=>page.locator("#win-"+id), task=id=>page.locator(".task-list [data-value="+id+"]");
+    const open=id=>page.locator("#nav [data-open="+id+"]").click();
+    const command=(id,op)=>win(id).locator('[data-value="'+id+'/'+op+'"]').click();
+    const ids=()=>page.locator("[data-win]").evaluateAll(nodes=>nodes.map(el=>el.dataset.win).sort());
+    await win("home").waitFor();
+    assert.deepEqual(await ids(),["home","profile"]);
+    await win("home").evaluate(el=>{window.initialRadio=el;});
+    for(let i=0;i<10;i++)await open("podcast");
+    const archive=win("podcast");
+    assert.deepEqual(await ids(),["home","podcast","profile"]);
+    await open("voice");await open("letters");
+    const fixed=await win("home").boundingBox();
+    for(let i=0;i<2;i++)for(const id of ["home","voice","letters","podcast"]){
+      await task(id).click();
+      assert.equal(await page.locator(".active-window").getAttribute("data-win"),id);
+      assert.equal(await task(id).getAttribute("aria-pressed"),"true");
+    }
+    await page.screenshot({path:".local/ux-windows.png"});
+    async function dragEdge(edge,dx,dy) {
+      const handle=archive.locator("[data-edge="+edge+"]"), r=await handle.boundingBox();
+      const x=r.x+r.width/2,y=r.y+r.height/2;
+      await page.mouse.move(x,y);
+      assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.edge,[x,y]),edge);
+      await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:4});await page.mouse.up();
+    }
+    for(const edge of ["n","ne","e","se","s","sw","w","nw"]){
+      const before=await archive.boundingBox();
+      const dx=edge.includes("w")?-9:edge.includes("e")?9:0,dy=edge.includes("n")?-7:edge.includes("s")?7:0;
+      await dragEdge(edge,dx,dy);
+      assert.deepEqual(await archive.boundingBox(),{
+        x:before.x+Math.min(0,dx),y:before.y+Math.min(0,dy),
+        width:before.width+Math.abs(dx),height:before.height+Math.abs(dy)
+      },edge);
+    }
+    await dragEdge("e",-420,0);
+    const saved=await archive.boundingBox();
+    assert.equal(saved.width,270);
+    assert.equal(await archive.locator(".archive-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1);
+    assert.deepEqual(await win("home").boundingBox(),fixed);
+    assert.ok(await win("home").evaluate(el=>el===window.initialRadio));
+    const caption=archive.locator(".caption b");
+    await caption.dblclick();
+    assert.deepEqual(await archive.boundingBox(),await page.locator("#app").boundingBox());
+    await page.reload();
+    await archive.locator(".caption").waitFor();
+    assert.deepEqual(await archive.boundingBox(),await page.locator("#app").boundingBox());
+    await caption.dblclick();
+    assert.deepEqual(await archive.boundingBox(),saved);
+    await task("podcast").click();
+    assert.ok(await archive.isHidden());
+    await open("letters");
+    await command("letters","close");
+    await page.reload();
+    await task("podcast").waitFor();
+    assert.equal(await task("letters").count(),0);
+    assert.ok(await archive.isHidden());
+    await task("podcast").click();
+    assert.deepEqual(await archive.boundingBox(),saved);
+    await page.locator(".start").click();
+    await page.locator("[data-action=settings]").click();
+    await page.locator("[data-action=resetLayout]").click();
+    assert.deepEqual(await ids(),["home","profile"]);
+    await open("podcast");
+    assert.equal((await archive.boundingBox()).width,500);
+    assert.deepEqual(await win("home").boundingBox(),fixed);
+  } finally {await page.close();}
 });
