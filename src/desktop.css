@@ -128,6 +128,9 @@ body {
   min-height: 0;
   container-type: inline-size;
 }
+#win-home {
+  container-type: size;
+}
 .resize-handle {
   position: absolute;
   touch-action: none;
@@ -238,6 +241,7 @@ body {
   border: 1px solid var(--line-os);
   background: var(--paper-os);
   font-size: 0;
+  box-shadow: inset 1px 1px white, inset -1px -1px var(--rule-os);
 }
 .caption button:after {
   content: "";
@@ -253,8 +257,14 @@ body {
   background: transparent;
   transform: none;
 }
-.caption button:last-child {
-  background: var(--selection);
+.caption button:hover {
+  background: var(--title-os);
+}
+.caption button:active {
+  box-shadow: inset 1px 1px var(--line-os), inset -1px -1px white;
+}
+.caption button:active:after {
+  translate: 1px 1px;
 }
 .caption button:last-child:after {
   content: "×";
@@ -358,25 +368,29 @@ body {
 .folders > *:hover {
   background: #f2e4f0;
 }
-.radio-body {
-  min-height: 0;
+#win-home .client:has(.radio-body) {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.radio-body {
+  display: grid;
+  overflow: auto;
   gap: 12px;
   padding: 10px;
 }
-#win-home .client,
 #win-letters .client {
   display: flex;
   flex-direction: column;
 }
 .radio-body {
-  flex: 1;
   grid-template-columns: 35% minmax(0, 1fr);
 }
 .sleeve-art {
-  min-height: 0;
+  position: relative;
 }
 .sleeve-art img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -488,6 +502,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   padding: 1px 9px;
   border-top: 1px solid var(--rule-os);
   line-height: 16px;
@@ -609,6 +625,33 @@ body {
 }
 #system-menu > *:hover {
   background: var(--selection);
+}
+#volume-panel {
+  position: absolute;
+  right: 3px;
+  bottom: var(--task-h);
+  z-index: 14;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 8px;
+  width: 172px;
+  padding: 8px;
+  background: var(--paper-os);
+  border: 1px solid var(--line-os);
+  box-shadow: inset 0 0 0 1px var(--rule-os);
+  --edge: var(--rule-os);
+  --meter: var(--selection);
+  --well: var(--inactive);
+  --rose-hi: var(--paper-os);
+  --rose-lo: var(--rule-os);
+}
+#volume-panel input { width: 100%; grid-column: 1 / -1; }
+#volume-panel button {
+  justify-self: start;
+  background: var(--inactive);
+  border: 1px solid var(--rule-os);
+  padding: 1px 6px;
 }
 #taskbar {
   position: absolute;
@@ -970,9 +1013,6 @@ body {
   box-shadow: none;
   border: 0;
 }
-.radio-body {
-  min-height: 165px;
-}
 @container (max-width:340px) {
   .archive-grid {
     grid-template-columns: 1fr;
@@ -985,12 +1025,26 @@ body {
   }
   .station-title h1 {
     font-size: 16px;
+    line-height: 19px;
   }
   .station-title i {
     display: none;
   }
   .radio-body {
     grid-template-columns: 26% minmax(0, 1fr);
+  }
+}
+@container (max-height: 215px) {
+  .radio-body {
+    padding: 5px;
+    gap: 6px;
+  }
+  .station-title h1 {
+    font-size: 16px;
+    line-height: 19px;
+  }
+  .radio-info {
+    gap: 2px;
   }
 }
 @media (max-width: 800px) {

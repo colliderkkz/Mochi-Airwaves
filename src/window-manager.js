@@ -213,19 +213,24 @@ actions.showDesktop = () => {
   commitFocus();
 };
 actions.start = () => {
+  setVolumePanel(false);
   menu = !menu;
   draw();
 };
 actions.showProfile = () => openApp("profile");
 actions.settings = () => openApp("settings");
 actions.help = () => openApp("help");
-actions.mute = () => {
-  const el = $("#audio");
-  el.muted = !el.muted;
-  $("#taskbar [data-action=mute]").setAttribute(
-    "aria-pressed",
-    String(el.muted),
-  );
+function setVolumePanel(open) {
+  $("#volume-panel").hidden = !open;
+  $("#volume-button").setAttribute("aria-expanded", String(open));
+  if (open) $("#tray-volume").focus();
+}
+actions.volumePanel = () => {
+  if (menu) {
+    menu = false;
+    draw();
+  }
+  setVolumePanel($("#volume-panel").hidden);
 };
 actions.resetLayout = () => {
   for (const m of windows.values()) {
@@ -314,7 +319,7 @@ export function boot(callbacks) {
     )
     .join("");
   $("#taskbar").innerHTML =
-    `<button class="start" data-action="start">${art("flag")} START</button><div class="quick-launch"><button data-action="showDesktop" aria-label="显示桌面">${art("screen")}</button></div><div class="task-list"></div><div class="tray"><button data-action="mute" aria-label="静音或取消静音">${art("speaker")}</button>${art("wifi")}<time></time></div>`;
+    `<button class="start" data-action="start">${art("flag")} START</button><div class="quick-launch"><button data-action="showDesktop" aria-label="显示桌面">${art("screen")}</button></div><div class="task-list"></div><div class="tray"><button id="volume-button" data-action="volumePanel" aria-label="播放音量" aria-controls="volume-panel" aria-expanded="false">${art("speaker")}</button>${art("wifi")}<time></time></div>`;
   initialised = true;
   shell();
   clock();
@@ -333,12 +338,18 @@ window.addEventListener("resize", () => {
   if (initialised) draw();
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#volume-panel").hidden) {
+    setVolumePanel(false);
+    $("#volume-button").focus();
+  }
   if (menu && e.key === "Escape") {
     menu = false;
     draw();
   }
 });
 document.addEventListener("click", (e) => {
+  if (!$("#volume-panel").hidden && !e.target.closest("#volume-button, #volume-panel"))
+    setVolumePanel(false);
   if (menu && !e.target.closest("#taskbar")) {
     menu = false;
     draw();

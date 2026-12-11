@@ -19,6 +19,12 @@
     <div id="connection" role="status" hidden></div>
     <main id="app"><p role="status">正在调谐…</p></main>
     <aside id="system-menu" aria-label="开始菜单"></aside>
+    <section id="volume-panel" aria-label="播放音量" hidden>
+      <label for="tray-volume">播放音量</label>
+      <output for="tray-volume" id="volume-level"></output>
+      <input id="tray-volume" type="range" data-volume min="0" max="1" step=".01">
+      <button data-action="mute">静音</button>
+    </section>
     <footer id="taskbar" aria-label="任务栏"></footer>
     </div>
     <audio id="audio" preload="none"></audio>

@@ -29,7 +29,7 @@ import {
   registerSubmission,
   releaseMic,
 } from "./submissions.js";
-import { signal, stop } from "./player.js";
+import { outputVolume, signal, stop } from "./player.js";
 import { admin } from "./admin.js";
 
 const locations = new Map(),
@@ -72,7 +72,7 @@ function systemPane(id) {
   if (id === "settings")
     return (
       '<div class="reader"><label>播放音量 <input type="range" data-volume min="0" max="1" step=".01" value="' +
-      $("#audio").volume +
+      outputVolume() +
       '"></label><p>' +
       button("恢复默认桌面布局", "resetLayout") +
       "</p></div>"

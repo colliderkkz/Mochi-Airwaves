@@ -10,10 +10,28 @@ let ticket,
   flowing = false;
 const audible = () => flowing && !el.paused && !el.ended;
 el.volume = 0.65;
-export function volume(v) {
-  el.volume = v;
-  document.querySelectorAll("[data-volume]").forEach((i) => (i.value = v));
+let lastVolume = el.volume;
+export const outputVolume = () => el.muted ? 0 : el.volume;
+function syncVolume() {
+  const value = outputVolume();
+  document.querySelectorAll("[data-volume]").forEach((input) => {
+    input.value = value;
+    input.style.setProperty("--p", Math.round(value * 100) + "%");
+  });
+  $("#volume-level").value = Math.round(value * 100) + "%";
+  $("#volume-panel button").textContent = value ? "静音" : "恢复音量";
 }
+export function volume(v) {
+  if (v > 0) lastVolume = v;
+  el.volume = v;
+  el.muted = false;
+}
+actions.mute = () => {
+  if (outputVolume()) el.muted = true;
+  else volume(el.volume || lastVolume);
+};
+el.addEventListener("volumechange", syncVolume);
+syncVolume();
 function signal() {
   const playing = audible();
   document.body.classList.toggle("playing", playing);
