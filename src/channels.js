@@ -1,4 +1,6 @@
-import { api, button, clock, day, esc, state, time, tracks } from "./ui.js";
+import "./live-archive.css";
+import { showCategories } from "./show-categories.js";
+import { api, button, clock, day, esc, forms, go, state, time, tracks } from "./ui.js";
 import { art } from "./window-manager.js";
 
 function link(url, label, current = false) {
@@ -136,21 +138,48 @@ export async function inbox(id, url) {
   }
   return tabs(id, view) + '<div class="app-pane">' + body + "</div>";
 }
+function archiveRow(x) {
+  const date = day(x.started) + " " + clock(x.started);
+  const external = x.replay
+    ? `<a class="archive-play" target="_blank" rel="noopener noreferrer" aria-label="前往 X Space 收听回放" href="${esc(x.replay)}">↗ X 回放</a>`
+    : "";
+  const control = x.recording_id ? play({ id: x.recording_id, title: x.title }) : external;
+  return `<article class="broadcast-row">
+    <div class="broadcast-cover"><img alt="" loading="lazy" src="${esc(x.cover || "/art/archive/cover.png")}">
+      ${x.recording_id && x.duration > 0 ? `<small>▸ ${time(x.duration)}</small>` : ""}</div>
+    <div class="broadcast-info"><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p>
+      <time datetime="${new Date(x.started * 1000).toISOString()}">${art("calendar")}${date}</time></div>
+    <div class="broadcast-actions">${control || '<span class="no-recording">暂无录音</span>'}
+      <button type="button" class="archive-more" aria-label="查看档案详情" popovertarget="detail-${esc(x.id)}">•••</button>
+      <div popover class="archive-detail" id="detail-${esc(x.id)}">
+        <h3>${esc(x.title)}</h3><p>${esc(x.description)}</p><small>${esc(x.category || "未分类")} · ${date}</small>
+        ${x.recording_id ? external : ""}</div>
+    </div></article>`;
+}
+forms.archiveSearch = (form) => {
+  const url = new URL(location.href);
+  const q = form.elements.q.value.trim();
+  if (q) url.searchParams.set("q", q);
+  else url.searchParams.delete("q");
+  url.searchParams.delete("page");
+  go(url.pathname + url.search);
+};
 export async function liveArchive(url) {
-  const result = await api(
-    "archive?page=" + encodeURIComponent(url.searchParams.get("page") || 1),
-  );
-  return (
-    '<div class="reader">' +
-    link("/", "‹ 返回收音机") +
-    "<h2>往期直播</h2>" +
-    (result.items
-      .map(
-        (x) =>
-          `<article><small>${day(x.started)} ${clock(x.started)}</small><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p>${x.replay ? `<a target="_blank" rel="noopener" href="${esc(x.replay)}">前往 X Space 收听回放</a>` : ""}</article>`,
-      )
-      .join("") || "尚无公开的往期直播。") +
-    pages(url, result) +
-    "</div>"
-  );
+  const params = new URLSearchParams(url.search);
+  params.delete("archive");
+  const result = await api("archive?" + params);
+  const filters = ["", ...showCategories].map(category => {
+    const next = new URL(url);
+    if (category) next.searchParams.set("category", category);
+    else next.searchParams.delete("category");
+    next.searchParams.delete("page");
+    return link(next.pathname + next.search, category || "全部", category === (params.get("category") || ""));
+  }).join("");
+  return `<section class="live-archive">
+    <a class="archive-back" href="/">‹　返回收音机</a>
+    <header class="archive-heading"><img src="/art/archive/cassette.png" alt=""><h2>往期直播</h2></header>
+    <div class="archive-tools"><nav aria-label="直播分类">${filters}</nav>
+      <form data-form="archiveSearch" role="search"><button aria-label="搜索往期直播"></button><input type="search" name="q" aria-label="搜索往期直播" placeholder="搜索往期直播…" maxlength="120" value="${esc(params.get("q"))}"></form></div>
+    <div class="broadcast-list">${result.items.map(archiveRow).join("") || `<p>${params.has("category") || params.has("q") ? "没有找到匹配的直播。" : "尚无公开的往期直播。"}</p>`}${pages(url, result)}</div>
+    <div class="archive-footer" aria-hidden="true"></div></section>`;
 }

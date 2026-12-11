@@ -1,3 +1,4 @@
+import { showCategories } from "./show-categories.js";
 import { fail, id, json, now, pageRows, query, string } from "./common.js";
 
 function spaceLink(value) {
@@ -11,13 +12,39 @@ export function active(e) {
 }
 export function archive(e, params, admin) {
   params.set("page", params.get("page") || "1");
-  return pageRows(e, params, "SELECT id,title,description,started,coalesce(ended,expires) ended,listed,replay FROM shows WHERE (ended IS NOT NULL OR expires<=?)" + (admin ? "" : " AND listed=1"), " ORDER BY started DESC,id DESC", now());
+  const conditions = ["(s.ended IS NOT NULL OR s.expires<=?)"];
+  const args = [now()];
+  if (!admin) conditions.push("s.listed=1");
+  const category = params.get("category");
+  if (category) {
+    conditions.push("s.category=?");
+    args.push(category);
+  }
+  const search = string(params.get("q"), 120);
+  if (search) {
+    conditions.push("(instr(lower(s.title),lower(?)) OR instr(lower(s.description),lower(?)))");
+    args.push(search, search);
+  }
+  return pageRows(e, params, `SELECT s.id,s.title,s.description,s.started,
+    coalesce(s.ended,s.expires) ended,s.listed,s.replay,s.category,
+    ${admin ? "s.recording_id" : "i.id AS recording_id"},i.duration,i.cover
+    FROM shows s LEFT JOIN items i ON i.id=s.recording_id AND i.kind='podcast'
+    AND i.status='accepted' AND i.media IS NOT NULL
+    WHERE ${conditions.join(" AND ")}`, " ORDER BY s.started DESC,s.id DESC", ...args);
 }
 export async function manageShow(e, key, data) {
   const at = now();
   if (key && data.action === "archive") {
     const replay = data.replay ? spaceLink(data.replay) : "";
-    const result = await query(e, "UPDATE shows SET listed=?,replay=? WHERE id=? AND (ended IS NOT NULL OR expires<=?)", Number(data.listed === true), replay, key, at).run();
+    const category = data.category === undefined ? null : string(data.category, 20);
+    if (category && !showCategories.includes(category)) fail(400, "分类无效");
+    const recording = string(data.recording_id, 120);
+    if (recording && !await query(e, "SELECT id FROM items WHERE id=? AND kind='podcast' AND status='accepted' AND media IS NOT NULL", recording).first())
+      fail(400, "请选择已公开且含音频的节目");
+    const result = await query(e, `UPDATE shows SET listed=?,replay=?,category=coalesce(?,category),
+      recording_id=CASE WHEN ? THEN ? ELSE recording_id END
+      WHERE id=? AND (ended IS NOT NULL OR expires<=?)`, Number(data.listed === true), replay,
+      category, Number(data.recording_id !== undefined), recording || null, key, at).run();
     if (!result.meta.changes) fail(409, "档案不存在或尚在播出");
   } else if (key && data.action === "end") {
     const result = await query(e, "UPDATE shows SET ended=? WHERE id=? AND ended IS NULL AND (expires IS NULL OR expires>?)", at, key, at).run();

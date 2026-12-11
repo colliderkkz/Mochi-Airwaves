@@ -675,6 +675,94 @@ test("X 登录从写信返回，取消与重试保留当前窗口（本地模拟
     await account.getByRole("button",{name:"退出登录"}).waitFor();
   } finally { await ctx.close(); }
 });
+test("直播档案分类、录音回退、搜索、窗口缩放及全局播放", async () => {
+  const ids = Array.from({length: 3}, () => randomUUID());
+  const sample = Buffer.alloc(44 + 16000 * 2 * 8);
+  sample.write("RIFF"); sample.writeUInt32LE(sample.length - 8, 4);
+  sample.write("WAVEfmt ", 8); sample.writeUInt32LE(16, 16);
+  sample.writeUInt16LE(1, 20); sample.writeUInt16LE(1, 22);
+  sample.writeUInt32LE(16000, 24); sample.writeUInt32LE(32000, 28);
+  sample.writeUInt16LE(2, 32); sample.writeUInt16LE(16, 34);
+  sample.write("data", 36); sample.writeUInt32LE(sample.length - 44, 40);
+  const { id } = await ok(request("items/podcast", "host", form({
+    title: "深夜的点歌信箱", audio: new File([sample], "sample.wav", { type: "audio/wav" }),
+  })));
+  const ctx = await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:2.5});
+  const page = await ctx.newPage();
+  try {
+    await ok(request("admin/items/" + id, "host", {status:"accepted"}));
+    const titles = ["深夜的点歌信箱", "今晚聊聊旧唱片", "冬夜特别放送"];
+    sql(ids.map((key,i) => `INSERT INTO shows(id,title,description,started,ended,listed)
+      VALUES('${key}','${titles[i]}','${["听一封来信，放一首晚安曲。","关于唱片的那些回忆。","冬天的第一场电波。"][i]}',unixepoch()-${i*86400},unixepoch(),1);`).join(""));
+    const replay = "https://x.com/i/spaces/1AbcDefGhijkL";
+    const edit = (key, body) => ok(request("admin/shows/"+key,"host",{action:"archive",listed:true,...body}));
+    await edit(ids[0],{category:"电台",recording_id:id});
+    await edit(ids[1],{category:"聊天",replay});
+    await ctx.addCookies([{name:"mochi_sid",value:tokens.listener,url:origin}]);
+    await page.addInitScript(() => localStorage.setItem("airwaves.windows.v1",JSON.stringify({
+      active:"home",entries:{home:{status:"open",normal:{x:80,y:40,w:594,h:424}}}
+    })));
+    await page.goto(origin + "/?archive=1");
+    const home = page.locator("#win-home"), rows = home.locator(".broadcast-row");
+    await rows.first().waitFor();
+    const count = await page.locator("[data-win]").count();
+    for (const title of titles) await home.getByRole("heading",{name:title,exact:true}).first().waitFor();
+    assert.equal(await rows.filter({hasText:titles[2]}).locator("[data-action=track],.broadcast-cover small").count(),0);
+    assert.equal(await rows.filter({hasText:titles[1]}).getByRole("link").getAttribute("href"),replay);
+    const choose = c => home.getByRole("navigation",{name:"直播分类"}).getByRole("link",{name:c}).click();
+    await choose("聊天");
+    await home.locator('nav a[aria-current="page"]').filter({hasText:"聊天"}).waitFor();
+    await home.getByRole("heading",{name:titles[1],exact:true}).first().waitFor();
+    assert.equal(await rows.filter({hasText:titles[0]}).count(),0);
+    await choose("特别企划");
+    await home.getByText("没有找到匹配的直播。").waitFor();
+    await choose("电台");
+    await rows.filter({hasText:titles[0]}).waitFor();
+    await choose("全部");
+    await rows.filter({hasText:titles[2]}).waitFor();
+    const search = home.getByRole("searchbox");
+    await search.fill("晚安曲"); await search.press("Enter");
+    await page.waitForFunction(() => document.querySelectorAll(".broadcast-row").length===1);
+    const track = rows.getByRole("button",{name:/播放或暂停/});
+    await track.click(); await page.waitForFunction(()=>document.querySelector("#audio").currentTime>0);
+    await track.click(); assert.ok(await page.locator("audio").evaluate(el=>el.paused));
+    assert.equal(await page.locator("audio").count(),1);
+    await rows.locator(".archive-more").click(); await rows.locator(":popover-open").waitFor();
+    await page.keyboard.press("Escape");
+    await page.evaluate(()=>document.fonts.ready);
+    if (process.env.ARCHIVE_SCREENSHOTS) {
+      // Single-record reference view, with the query cleared by a real filter.
+      await edit(ids[1],{listed:false,replay}); await edit(ids[2],{listed:false});
+      await page.goto(origin + "/?archive=1"); await track.waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      await home.screenshot({path:"docs/screenshots/radio-archive.png"});
+      await edit(ids[1],{listed:true,replay}); await edit(ids[2],{listed:true});
+      await page.reload(); await rows.filter({hasText:titles[1]}).waitFor();
+      await home.screenshot({path:"docs/screenshots/radio-archive-list.png"});
+    }
+    const corner = await home.locator('[data-edge="se"]').boundingBox();
+    await page.mouse.move(corner.x+3,corner.y+3); await page.mouse.down();
+    await page.mouse.move(corner.x-320,corner.y-225,{steps:5}); await page.mouse.up();
+    assert.ok((await home.boundingBox()).width <= 300);
+    assert.ok(await home.locator(".client").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await home.locator('[data-value="home/max"]').click();
+    assert.ok((await home.boundingBox()).width>1000);
+    await home.getByRole("link",{name:/返回收音机/}).click();
+    await home.locator("#radio-toggle").waitFor();
+    assert.equal(await page.locator("[data-win]").count(),count);
+    assert.equal(await page.locator(".active-window").getAttribute("data-win"),"home");
+    await ok(request("admin/items/"+id,"host",{status:"withdrawn"}));
+    const result = await ok(request("archive?q="+encodeURIComponent("晚安曲")));
+    assert.equal(result.items[0].recording_id,null);
+    assert.equal(result.items[0].duration,null);
+    assert.equal((await request("media/"+id,"listener")).status,404);
+  } finally {
+    await ctx.close();
+    sql(`DELETE FROM shows WHERE id IN ('${ids.join("','")}')`);
+    await request("admin/items/"+id,"host",{remove:true});
+  }
+});
+
 test("会话退出生效", async () => {
   await ok(request("auth/logout", "listener", {}));
   assert.equal((await request("admin/shows", "listener")).status, 401);

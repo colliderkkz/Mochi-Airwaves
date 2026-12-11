@@ -1,3 +1,4 @@
+import { showCategories } from "./show-categories.js";
 import {
   $,
   actions,
@@ -265,6 +266,10 @@ export async function admin(url) {
             '<label><input type="checkbox" name="listed" ' +
             (x.listed ? "checked" : "") +
             ">公开这场档案</label>" +
+            '<label class="field">直播分类<select name="category">' +
+            ["", ...showCategories].map(c => `<option value="${c}" ${x.category === c ? "selected" : ""}>${c || "未分类"}</option>`).join("") +
+            '</select></label>' +
+            field("站内录音（公开节目详情链接中的 item 编号）", "recording_id", x.recording_id) +
             field("回放链接（失效时请清空）", "replay", x.replay) +
             '<button class="key">保存档案</button></form></details>',
         )
@@ -434,6 +439,8 @@ forms.archive = (f) => {
     action: "archive",
     listed: values.has("listed"),
     replay: values.get("replay"),
+    category: values.get("category"),
+    recording_id: values.get("recording_id"),
   });
 };
 actions.endShow = (key) => saveShow(key, { action: "end" });

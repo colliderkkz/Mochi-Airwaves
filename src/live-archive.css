@@ -1,0 +1,72 @@
+#win-home .client:has(.live-archive) { background: #f9f3fd; padding: 0; }
+.live-archive {
+  --unit: clamp(0.52px, .1cqw, 1.28px);
+  min-height: 100%; display: flex; flex-direction: column;
+  color: #321955; padding: calc(36 * var(--unit)) 4% 3%;
+  font: 400 clamp(12px, 2.15cqw, 26px)/1.3 var(--os-font);
+}
+.live-archive a { color: inherit; text-decoration: none; }
+.archive-back { align-self: flex-start; font-size: 1.25em; }
+.archive-heading {
+  display: flex; align-items: flex-start; gap: 1.1%; min-height: calc(136 * var(--unit));
+  padding: calc(22 * var(--unit)) 0 0; margin-right: -4.35%;
+  background: url("/art/archive/broadcast.png") right 35% / 36% auto no-repeat;
+  image-rendering: pixelated;
+}
+.archive-heading > img { width: 12%; max-width: 146px; margin-top: .12em; }
+#desktop .archive-heading h2 {
+  position: relative; margin: 0; padding-bottom: .32em; font: inherit;
+  font-size: clamp(24px, 4.9cqw, 64px); line-height: 1; -webkit-text-stroke: .025em currentColor;
+  background: url("/art/archive/underline.png") bottom left / 100% .31em no-repeat;
+}
+.archive-heading h2::after { content: "✧"; position: absolute; left: 106%; bottom: .1em; font-size: .45em; color: #bba1f2; }
+.archive-tools,.archive-tools nav,.archive-tools form,.broadcast-actions,.broadcast-info time {
+  display: flex; align-items: center;
+}
+.archive-tools { gap: .6em 3%; flex-wrap: wrap; justify-content: space-between; margin: 1.1% 0 3.5%; }
+.archive-tools nav { justify-content: space-between; gap: .5em; width: 56%; }
+.archive-tools nav a { padding: .31em .7em; white-space: nowrap; }
+.archive-tools nav a[aria-current] { color: white; background: #a88ad6; border-radius: .44em; }
+.archive-tools nav a[aria-current]::before { content: "✦ "; }
+.archive-tools form { border: 1px solid #a98ad7; border-radius: .5em; width: 33%; min-width: 10em; padding: .16em .5em; }
+#desktop .archive-tools input {
+  min-width: 0; min-height: 0; width: 100%; background: transparent; border: 0; box-shadow: none;
+  color: inherit; font: inherit; padding: .1em; border-radius: 0;
+}
+.archive-tools input::placeholder { color: #8065a8; }
+.archive-tools form button,.archive-more { border: 0; box-shadow: none; padding: 0; background: transparent; font: inherit; }
+.archive-tools form button { width: 1.55em; height: 1.35em; position: relative; color: #8065a8; flex: none; }
+.archive-tools form button::before { content: ""; position: absolute; left: .18em; top: .16em; width: .65em; height: .65em; border: .1em solid; border-radius: 50%; }
+.archive-tools form button::after { content: ""; position: absolute; width: .42em; height: .12em; background: currentColor; left: .85em; top: .95em; transform: rotate(45deg); }
+.broadcast-row { display: grid; grid-template-columns: 20% minmax(0,1fr) auto; align-items: center; gap: 3.3%; padding: .38em .48em; }
+.broadcast-row:hover { background: #cdb4ee12; }
+.broadcast-cover { position: relative; aspect-ratio: 16/9; overflow: hidden; border: 1px solid #b699e1; border-radius: .5em; background: #ceb7f4 url("/art/archive/cover.png") center / cover; }
+.broadcast-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.broadcast-cover small { position: absolute; bottom: .12em; right: .12em; background: #5e467e; color: white; border-radius: .4em; padding: 0 .26em; font-size: .77em; }
+#desktop .broadcast-info h3 { font: inherit; font-size: 1.35em; line-height: 1.12; -webkit-text-stroke: .025em; }
+.broadcast-info h3,.broadcast-info p { margin: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.broadcast-info p { margin: .15em 0 .22em; }
+.broadcast-info time { gap: .45em; font-size: .86em; }
+.broadcast-info time img { width: 1.1em; }
+.broadcast-actions { gap: .85em; margin-right: .55em; }
+.broadcast-actions [data-action=track],.archive-play { display: inline-flex; align-items: center; gap: .35em; padding: .22em .72em; background: #e1cef6; border: 1px solid #9877c2; border-radius: .48em; color: inherit; font: inherit; }
+.broadcast-actions [data-action=track] img { width: .78em; height: .78em; }
+.archive-more { min-width: 1.65em; min-height: 1.65em; }
+.no-recording { font-size: .87em; color: #84669e; }
+.archive-detail { max-width: min(26em, 85vw); border: 1px solid #ad92cd; padding: 1em; color: #321955; background: #faf4ff; font: 16px/1.5 var(--os-font); overflow-wrap: anywhere; }
+.archive-detail p { white-space: pre-wrap; }
+.archive-detail a { display: block; }
+.archive-footer { flex: 1 0 auto; min-height: calc(132 * var(--unit)); pointer-events: none; background: url("/art/archive/sleeping-cat.png") right bottom / 29% auto no-repeat; image-rendering: pixelated; }
+@container (max-width: 535px) {
+  .archive-tools { gap: .5em; }
+  .archive-tools nav { width: auto; }
+  .archive-tools nav a { padding-inline: .48em; }
+  .archive-heading { min-height: 62px; }
+  .archive-tools form { flex: 1; }
+}
+@container (max-width: 370px) {
+  .archive-tools nav { width: 100%; }
+  .broadcast-row { grid-template-columns: 30% minmax(0,1fr); row-gap: .2em; }
+  .broadcast-actions { grid-column: 2; justify-self: end; }
+  .archive-footer { min-height: 45px; }
+}
