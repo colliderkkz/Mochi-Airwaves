@@ -1,5 +1,7 @@
 # 本地预览与测试
 
+正式域名上的真实登录、会话持久化与两次身份请求的计费结果见[生产验收记录](production.md)。下文按版本保留本地测试和历史验收结果。
+
 ## 无 X 凭据时体验
 
 `npm run dev:studio` 初始化 `.local/studio-state` 并启动 <http://127.0.0.1:5180/>。另开终端执行 `npm run preview:admin` 或 `npm run preview:listener`，会打开带一小时本地会话的浏览器。脚本直接在试听站的本地数据库中生成会话。正式服务没有模拟登录 API。
