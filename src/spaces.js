@@ -35,15 +35,17 @@ export function archive(e, params, admin) {
 export async function manageShow(e, key, data) {
   const at = now();
   if (key && data.action === "archive") {
+    const title = data.title === undefined ? null : string(data.title, 120, true);
+    const description = data.description === undefined ? null : string(data.description, 1000);
     const replay = data.replay ? spaceLink(data.replay) : "";
     const category = data.category === undefined ? null : string(data.category, 20);
     if (category && !showCategories.includes(category)) fail(400, "分类无效");
     const recording = string(data.recording_id, 120);
     if (recording && !await query(e, "SELECT id FROM items WHERE id=? AND kind='podcast' AND status='accepted' AND media IS NOT NULL", recording).first())
       fail(400, "请选择已公开且含音频的节目");
-    const result = await query(e, `UPDATE shows SET listed=?,replay=?,category=coalesce(?,category),
+    const result = await query(e, `UPDATE shows SET title=coalesce(?,title),description=coalesce(?,description),listed=?,replay=?,category=coalesce(?,category),
       recording_id=CASE WHEN ? THEN ? ELSE recording_id END
-      WHERE id=? AND (ended IS NOT NULL OR expires<=?)`, Number(data.listed === true), replay,
+      WHERE id=? AND (ended IS NOT NULL OR expires<=?)`, title, description, Number(data.listed === true), replay,
       category, Number(data.recording_id !== undefined), recording || null, key, at).run();
     if (!result.meta.changes) fail(409, "档案不存在或尚在播出");
   } else if (key && data.action === "end") {

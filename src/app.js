@@ -304,6 +304,10 @@ async function refresh() {
       for (const id of ["letters", "voice"])
         if (client(id)) await setView(id, root(id));
     }
+    if (changedUser) {
+      if (!state.user?.admin && $("#dialog.archive-editor[open]")) $("#dialog").close();
+      refreshArchive();
+    }
     if (changedSettings || changedUser || changedLogin) shell();
     const prompt = $("#dialog[open] [data-login-target]");
     if (prompt && state.user) $("#dialog").close();
@@ -318,6 +322,10 @@ async function refresh() {
 }
 window.addEventListener("online", refresh);
 window.addEventListener("offline", offline);
+function refreshArchive() {
+  if (client("home") && routeUrl("home").searchParams.has("archive")) renderPane("home");
+}
+window.addEventListener("archive-change", refreshArchive);
 window.addEventListener("station-change", async () => {
   const revision = revisions.get("admin");
   await refresh();

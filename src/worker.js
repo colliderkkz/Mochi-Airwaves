@@ -2,7 +2,7 @@ import { cleanObjects, readObject } from "./storage.js";
 import { auth, viewer, loginReady } from "./auth.js";
 import { active, archive, manageShow } from "./spaces.js";
 import { list, create, edit, media } from "./items.js";
-import { cleanLimits, fail, json, pageRows, query, rows, string } from "./common.js";
+import { cleanLimits, fail, json, now, pageRows, query, rows, string } from "./common.js";
 
 async function route(r, e) {
   const url = new URL(r.url),
@@ -97,6 +97,12 @@ async function route(r, e) {
   if (!u.admin) fail(403, "需要管理员权限");
   if (r.method === "GET") {
     if (op === "items") return json(await list(e, key, true, url.searchParams));
+    if (op === "shows" && key) {
+      const show = await query(e, `SELECT id,title,description,listed,category,recording_id,replay
+        FROM shows WHERE id=? AND (ended IS NOT NULL OR expires<=?)`, key, now()).first();
+      if (!show) fail(404, "档案不存在或尚在播出");
+      return json(show);
+    }
     if (op === "shows") return json(await archive(e, url.searchParams, true));
     if (op === "users")
       return json(

@@ -727,8 +727,29 @@ test("直播档案分类、录音回退、搜索、窗口缩放及全局播放",
     await track.click(); await page.waitForFunction(()=>document.querySelector("#audio").currentTime>0);
     await track.click(); assert.ok(await page.locator("audio").evaluate(el=>el.paused));
     assert.equal(await page.locator("audio").count(),1);
-    await rows.locator(".archive-more").click(); await rows.locator(":popover-open").waitFor();
-    await page.keyboard.press("Escape");
+    assert.equal(await rows.locator(".archive-more").count(), 0);
+    const archivePath = "admin/shows/" + ids[0];
+    for (const [who, status] of [[null, 401], ["listener", 403]]) {
+      assert.equal((await request(archivePath, who)).status, status);
+      assert.equal((await request(archivePath, who, {action:"archive", listed:false})).status, status);
+    }
+    await guest.goto(origin + "/?archive=1");
+    await guest.locator(".broadcast-row").first().waitFor();
+    assert.equal(await guest.locator(".archive-more").count(), 0);
+    await host.goto(origin + "/?archive=1");
+    const hostRow = host.locator(".broadcast-row").filter({hasText:titles[0]});
+    await hostRow.getByRole("button", {name:"编辑档案：" + titles[0]}).click();
+    const editor = host.getByRole("dialog");
+    assert.equal(await editor.getByLabel("站内录音", {exact:false}).inputValue(), id);
+    await editor.getByLabel("档案标题").fill("听众点歌时段");
+    await editor.getByLabel("直播分类").selectOption("特别企划");
+    await editor.getByRole("button", {name:"保存档案"}).click();
+    await editor.waitFor({state:"hidden"});
+    await host.getByRole("heading", {name:"听众点歌时段"}).waitFor();
+    const saved = await ok(request(archivePath, "host"));
+    assert.equal(saved.category, "特别企划");
+    assert.equal(saved.recording_id, id);
+    await edit(ids[0], {title:titles[0], category:"电台", recording_id:id});
     await page.evaluate(()=>document.fonts.ready);
     if (process.env.ARCHIVE_SCREENSHOTS) {
       // Single-record reference view, with the query cleared by a real filter.

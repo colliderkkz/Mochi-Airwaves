@@ -150,10 +150,8 @@ function archiveRow(x) {
     <div class="broadcast-info"><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p>
       <time datetime="${new Date(x.started * 1000).toISOString()}">${art("calendar")}${date}</time></div>
     <div class="broadcast-actions">${control || '<span class="no-recording">暂无录音</span>'}
-      <button type="button" class="archive-more" aria-label="查看档案详情" popovertarget="detail-${esc(x.id)}">•••</button>
-      <div popover class="archive-detail" id="detail-${esc(x.id)}">
-        <h3>${esc(x.title)}</h3><p>${esc(x.description)}</p><small>${esc(x.category || "未分类")} · ${date}</small>
-        ${x.recording_id ? external : ""}</div>
+      ${x.recording_id ? external : ""}
+      ${state.user?.admin ? `<button type="button" class="archive-more" aria-label="编辑档案：${esc(x.title)}" data-action="editArchive" data-value="${esc(x.id)}">•••</button>` : ""}
     </div></article>`;
 }
 forms.archiveSearch = (form) => {

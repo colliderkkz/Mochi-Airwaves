@@ -11,6 +11,7 @@ import {
   field,
   forms,
   go,
+  modal,
   state,
   time,
   toast,
@@ -260,18 +261,7 @@ export async function admin(url) {
             " · " +
             date(x.started) +
             (x.listed ? " · 已公开" : " · 私有") +
-            '</summary><form class="form" data-form="archive" data-id="' +
-            esc(x.id) +
-            '">' +
-            '<label><input type="checkbox" name="listed" ' +
-            (x.listed ? "checked" : "") +
-            ">公开这场档案</label>" +
-            '<label class="field">直播分类<select name="category">' +
-            ["", ...showCategories].map(c => `<option value="${c}" ${x.category === c ? "selected" : ""}>${c || "未分类"}</option>`).join("") +
-            '</select></label>' +
-            field("站内录音（公开节目详情链接中的 item 编号）", "recording_id", x.recording_id) +
-            field("回放链接（失效时请清空）", "replay", x.replay) +
-            '<button class="key">保存档案</button></form></details>',
+            "</summary>" + archiveForm(x) + "</details>",
         )
         .join("") || '<p class="empty">还没有往期电波。</p>');
   }
@@ -433,14 +423,36 @@ forms.space = (f) => {
     : null;
   return saveShow(f.dataset.id, data);
 };
-forms.archive = (f) => {
+function archiveForm(show) {
+  const options = ["", ...showCategories].map(category =>
+    `<option value="${category}" ${category === show.category ? "selected" : ""}>${category || "未分类"}</option>`
+  ).join("");
+  return `<form class="form" data-form="archive" data-id="${esc(show.id)}">
+    ${field("档案标题", "title", show.title, true)}${area("档案简介", "description", show.description)}
+    <label><input type="checkbox" name="listed" ${show.listed ? "checked" : ""}>公开这场档案</label>
+    <label class="field">直播分类<select name="category">${options}</select></label>
+    ${field("站内录音（公开节目详情链接中的 item 编号）", "recording_id", show.recording_id)}
+    ${field("回放链接（失效时请清空）", "replay", show.replay)}
+    <button class="key">保存档案</button></form>`;
+}
+actions.editArchive = async (id, button) => {
+  if (!state.user?.admin) return;
+  const show = await api("admin/shows/" + encodeURIComponent(id));
+  if (state.user?.admin && button.isConnected)
+    modal("<h2>编辑直播档案</h2>" + archiveForm(show), "archive-editor");
+};
+forms.archive = async (f) => {
   const values = new FormData(f);
-  return saveShow(f.dataset.id, {
+  await saveShow(f.dataset.id, {
     action: "archive",
+    title: values.get("title"),
+    description: values.get("description"),
     listed: values.has("listed"),
     replay: values.get("replay"),
     category: values.get("category"),
     recording_id: values.get("recording_id"),
   });
+  if (f.closest("dialog")) $("#dialog").close();
+  window.dispatchEvent(new Event("archive-change"));
 };
 actions.endShow = (key) => saveShow(key, { action: "end" });

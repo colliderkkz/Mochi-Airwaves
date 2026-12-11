@@ -53,9 +53,6 @@
 .broadcast-actions [data-action=track] img { width: .78em; height: .78em; }
 .archive-more { min-width: 1.65em; min-height: 1.65em; }
 .no-recording { font-size: .87em; color: #84669e; }
-.archive-detail { max-width: min(26em, 85vw); border: 1px solid #ad92cd; padding: 1em; color: #321955; background: #faf4ff; font: 16px/1.5 var(--os-font); overflow-wrap: anywhere; }
-.archive-detail p { white-space: pre-wrap; }
-.archive-detail a { display: block; }
 .archive-footer { flex: 1 0 auto; min-height: calc(132 * var(--unit)); pointer-events: none; background: url("/art/archive/sleeping-cat.png") right bottom / 29% auto no-repeat; image-rendering: pixelated; }
 @container (max-width: 535px) {
   .archive-tools { gap: .5em; }
