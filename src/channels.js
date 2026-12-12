@@ -1,6 +1,7 @@
 import "./live-archive.css";
+import { saveTools, progress } from "./cabinet.js";
 import { showCategories } from "./show-categories.js";
-import { api, button, clock, day, esc, forms, go, state, time, tracks } from "./ui.js";
+import { actions, toast, api, button, clock, day, esc, forms, go, state, time, tracks } from "./ui.js";
 import { art } from "./window-manager.js";
 
 function link(url, label, current = false) {
@@ -27,6 +28,16 @@ function listUrl(url) {
   back.searchParams.delete("item");
   return back.pathname + back.search;
 }
+actions.shareItem = async (path) => {
+  const url = new URL(path, location.origin).href;
+  try {
+    if (navigator.share) return await navigator.share({ url });
+    await navigator.clipboard.writeText(url);
+    toast("分享链接已复制");
+  } catch (err) {
+    if (err.name !== "AbortError") prompt("复制分享链接", url);
+  }
+};
 async function itemView(kind, url) {
   const x = await api(
     "items/" + kind + "/" + encodeURIComponent(url.searchParams.get("item")),
@@ -39,7 +50,7 @@ async function itemView(kind, url) {
     kind === "podcast" && x.cover
       ? '<img class="episode-cover" alt="节目封面" src="' + esc(x.cover) + '">'
       : "";
-  return `<div class="reader"><nav>${link(listUrl(url), "‹ 返回列表")}</nav><article class="${kind === "letters" ? "letter" : "episode"}"><h2>${esc(x.title || (kind === "letters" ? x.author + "的来信" : x.author + "的声音"))}</h2>${cover}<small>${metadata}</small><p>${esc(x.body)}</p>${kind === "letters" ? "" : play(x) + " " + time(x.duration) + " · " + (x.plays || 0) + " 次收听"}${x.reply ? "<h3>台主回复</h3><p>" + esc(x.reply) + "</p>" : ""}</article></div>`;
+  return `<div class="reader"><nav>${link(listUrl(url), "‹ 返回列表")}</nav><article class="${kind === "letters" ? "letter" : "episode"}"><h2>${esc(x.title || (kind === "letters" ? x.author + "的来信" : x.author + "的声音"))}</h2>${cover}<small>${metadata}</small><p>${esc(x.body)}</p>${kind === "letters" ? "" : play(x) + " " + time(x.duration) + " · " + (x.plays || 0) + " 次收听"}${x.reply ? "<h3>台主回复</h3><p>" + esc(x.reply) + "</p>" : ""}</article><div class="episode-tools">${kind === "podcast" ? progress(x.id) + saveTools(x.id) : ""}${button("分享链接", "shareItem", "/" + kind + "?item=" + encodeURIComponent(x.id))}</div></div>`;
 }
 function itemUrl(url, x) {
   const next = new URL(url);
@@ -49,15 +60,15 @@ function itemUrl(url, x) {
 export async function podcast(url) {
   if (url.searchParams.has("item")) return itemView("podcast", url);
   const chosen = url.searchParams.get("view") === "featured";
-  const [all, featured] = await Promise.all([
-    api(
-      "items/podcast?page=" +
-        encodeURIComponent(url.searchParams.get("page") || 1),
-    ),
-    api("featured"),
-  ]);
+  const page = Number(url.searchParams.get("page") || 1), size = 20;
+  if (!Number.isSafeInteger(page) || page < 1) throw new Error("页码无效");
+  const all = {
+    page, size, total: state.catalog.length,
+    items: state.catalog.slice((page - 1) * size, page * size),
+  };
+  const featured = state.catalog.filter(x => x.featured);
   const rows = chosen ? featured : all.items;
-  return `<div class="archive-grid"><nav class="folders">${link("/podcast", art("folder") + "全部节目 (" + all.total + ")", !chosen)}${link("/podcast?view=featured", art("folder") + "台主选播 (" + featured.length + ")", chosen)}${link("/api/feed.xml", art("folder") + "RSS 订阅")}</nav><div class="library"><div class="columns"><b>#</b><b>标题</b><b>时长</b><b>日期</b></div><ol id="archive-list">${rows.map((x, i) => `<li class="program-row">${play(x)}<span>#${String((chosen ? featured.length : all.total - (all.page - 1) * all.size) - i).padStart(3, "0")}</span>${link(itemUrl(url, x), esc(x.title))}<time>${time(x.duration)}</time><time>${shortDate(x.published)}</time></li>`).join("") || "暂无节目"}</ol>${chosen ? "" : pages(url, all)}</div></div>`;
+  return `<div class="archive-grid"><nav class="folders">${link("/podcast", art("folder") + "全部节目 (" + all.total + ")", !chosen)}${link("/podcast?view=featured", art("folder") + "台主选播 (" + featured.length + ")", chosen)}${link("/api/feed.xml", art("folder") + "RSS 订阅")}<span data-resume></span></nav><div class="library"><div class="columns"><b>#</b><b>标题</b><b>时长</b><b>日期</b><b>进度</b></div><ol id="archive-list">${rows.map((x, i) => `<li class="program-row">${play(x)}<span>#${String((chosen ? featured.length : all.total - (all.page - 1) * all.size) - i).padStart(3, "0")}</span>${link(itemUrl(url, x), esc(x.title))}<time>${time(x.duration)}</time><time>${shortDate(x.published)}</time>${progress(x.id)}</li>`).join("") || "暂无节目"}</ol>${chosen ? "" : pages(url, all)}</div></div>`;
 }
 const statusNames = {
   pending: "待审核",
@@ -81,14 +92,15 @@ function tabs(id, view) {
   );
 }
 async function mine(id, url) {
-  const result = await api(
+  const target = url.searchParams.get("submission");
+  const result = target ? { items: [await api("mine/" + encodeURIComponent(target))], total: 1, size: 1, page: 1 } : await api(
     "mine?kind=" +
       id +
       "&page=" +
       encodeURIComponent(url.searchParams.get("page") || 1),
   );
   return (
-    result.items
+    (target ? link("/" + id + "?view=mine", "‹ 全部投稿") : "") + result.items
       .map(
         (x) =>
           `<article class="submission"><header>${esc(x.title || (id === "voice" ? "语音投稿" : "文字来信"))} · ${esc(statusNames[x.status])}</header><small>${day(x.created)}</small><p>${esc(x.body)}</p>${x.reply ? "<p>台主回复：" + esc(x.reply) + "</p>" : ""}${x.status === "withdrawn" ? "" : button("撤回投稿", "withdraw", x.id)}</article>`,
@@ -125,6 +137,7 @@ export async function inbox(id, url) {
             .join("") +
           "</nav>"
         : "";
+    if (id === "voice") state.voices = result.items;
     const list = result.items
       .map((x) =>
         id === "letters"
@@ -143,7 +156,7 @@ function archiveRow(x) {
   const external = x.replay
     ? `<a class="archive-play" target="_blank" rel="noopener noreferrer" aria-label="前往 X Space 收听回放" href="${esc(x.replay)}">↗ X 回放</a>`
     : "";
-  const control = x.recording_id ? play({ id: x.recording_id, title: x.title }) : external;
+  const control = x.recording_id ? play(state.catalog.find(item => item.id === x.recording_id) || { id: x.recording_id, title: x.title, kind: "podcast", duration: x.duration, cover: x.cover }) : external;
   return `<article class="broadcast-row">
     <div class="broadcast-cover"><img alt="" loading="lazy" src="${esc(x.cover || "/art/archive/cover.png")}">
       ${x.recording_id && x.duration > 0 ? `<small>▸ ${time(x.duration)}</small>` : ""}</div>

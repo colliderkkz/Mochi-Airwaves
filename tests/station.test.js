@@ -156,6 +156,16 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
   await ok(request("admin/items/" + letter, "host", { reply: "私下草稿" }));
   const mine = await ok(request("mine?page=1", "listener"));
   assert.equal(mine.items.find((x) => x.id === letter).reply, "私下草稿");
+  const snapshot = who => ok(request("station", who, undefined, { "X-Station-Index": "1" }));
+  const notice = (await snapshot("listener")).mine.find(x => x.id === letter);
+  assert.ok(notice.replyTag);
+  assert.equal(notice.status, "pending");
+  assert.ok(!("body" in notice || "reply" in notice));
+  assert.deepEqual((await snapshot()).mine, []);
+  assert.ok(!(await snapshot("host")).mine.some(x => x.id === letter));
+  assert.equal((await request("mine/" + letter, "host")).status, 404);
+  assert.equal((await request("mine/" + letter)).status, 401);
+  assert.equal((await ok(request("mine/" + letter, "listener"))).reply, "私下草稿");
   assert.equal((await request("mine?page=1")).status, 401);
   assert.equal((await request("mine/" + letter, "host", {})).status, 404);
   assert.equal((await request("items/letters/" + letter)).status, 404);
@@ -166,6 +176,9 @@ test("匿名投递、审核、回复、公开字段与撤回", async () => {
       status: "accepted",
     }),
   );
+  const accepted = (await snapshot("listener")).mine.find(x => x.id === letter);
+  assert.equal(accepted.status, "accepted");
+  assert.notEqual(accepted.replyTag, notice.replyTag);
   const x = (await list()).find((x) => x.id === letter);
   assert.deepEqual(
     (await ok(request("items/letters"))).find((i) => i.id === letter),

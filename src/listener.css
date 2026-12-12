@@ -1,0 +1,189 @@
+/* Match the desktop's one-pixel chrome and the existing tape label palette. */
+#mini {
+  flex: 0 1 300px;
+  min-width: 160px;
+  position: relative;
+  display: flex;
+  background: var(--paper-os);
+  border: 1px solid var(--rule-os);
+}
+#taskbar #mini button {
+  border: none;
+  padding: 0 5px 2px;
+  justify-content: center;
+  min-width: 24px;
+}
+#taskbar #mini button:hover, #notifications button:hover, .reader button:hover,
+#queue li:hover, #queue li.current { background: var(--title-os); }
+#mini button:first-child { flex: 1; overflow: hidden; }
+#mini span { text-align: left; flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#mini progress {
+  position: absolute; left: 0; bottom: 0; width: 100%; height: 2px;
+  appearance: none; border: 0; accent-color: var(--line-os);
+}
+#mini progress::-webkit-progress-bar { background: var(--inactive); }
+#mini progress::-webkit-progress-value { background: var(--line-os); }
+#notices { position: relative; }
+#notices.unread:after {
+  content: ""; position: absolute; top: -1px; right: -1px; width: 6px; height: 6px;
+  border: 1px solid var(--ink-os); background: #ef98b6;
+}
+#notifications {
+  position: absolute; right: 4px; bottom: var(--task-h); z-index: 13;
+  border: 1px solid var(--line-os); background: var(--paper-os);
+  width: min(324px, 98%); max-height: 65%; overflow: auto; overscroll-behavior: contain;
+}
+#notifications :is(header,div), .profile-links, .shelf-tools {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+#notifications header { position: sticky; top: 0; background: var(--title-os); }
+#notifications > * { padding: 6px 8px; border-bottom: 1px solid var(--rule-os); }
+#notifications a { flex: 1; overflow-wrap: anywhere; }
+#notifications small { flex: none; }
+#notifications button, .profile-links button, .folders button, #queue button, .episode-tools button {
+  border: 1px solid var(--rule-os); background: var(--paper-os); padding: 2px 6px; flex: none;
+}
+.profile-links button { display: flex; gap: 6px; align-items: center; }
+.profile-links img { width: 24px; }
+.listener > div { min-width: 0; overflow-wrap: anywhere; }
+.listener-avatar { flex: none; }
+.profile-body { max-width: 520px; margin: auto; }
+.radio-extra { display: none; min-height: 0; overflow: auto; padding: 12px; }
+.radio-extra h3 { font-size: 14px; padding: 5px; background: var(--title-os); }
+#radio-detail { overflow-wrap: anywhere; }
+#radio-detail p { margin: 8px 0 16px; white-space: pre-wrap; }
+#radio-detail a, .cabinet a:hover, #notifications a:hover, #queue a:hover { text-decoration: underline; }
+#queue li {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center; gap: 6px; padding-block: 4px; border-bottom: 1px solid var(--rule-os);
+}
+#queue a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (min-height: 385px) {
+  #win-home .client:has(.radio-body) { grid-template-rows: clamp(190px,45cqh,310px) 1fr auto; }
+  .radio-extra { display: block; border-top: 1px solid var(--rule-os); }
+}
+@container (min-width: 730px) and (min-height: 235px) {
+  #win-home .client:has(.radio-body) { grid-template-columns: 58% 42%; grid-template-rows: 1fr auto; }
+  .radio-extra { display: block; border-top: 0; border-left: 1px solid var(--rule-os); padding: 3cqw; font-size: 14px; }
+  .live-line { grid-column: 1/-1; }
+  .radio-body { padding: 2cqw; }
+}
+@container (min-width: 730px) and (min-height: 430px) {
+  .radio-body { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(100px,1fr) auto; padding: 3cqw 6cqw; }
+  .radio-info { gap: 10px; }
+  #radio-title { font-size: 16px; }
+  .transport button { font-size: 18px; }
+}
+@container (max-width: 395px) {
+  .station-title h1 { font-size: 16px; line-height: 19px; }
+  .station-title i { display: none; }
+  .transport button { width: 26px; }
+  .app-pane .recorder { padding: 8px; }
+  .rec-row { gap: 5px; }
+  .form .file, .form .rec { padding-inline: 6px; }
+}
+@container (max-height: 226px) {
+  .station-title small, .station-title i { display: none; }
+  .station-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live-line h3 { max-width: 32%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+.columns, .program-row { grid-template-columns: 16px 29px minmax(0,1fr) 38px 35px 63px; }
+.columns b:nth-child(2) { grid-column: 3; }
+.program-row small { font-size: 11px; }
+.program-row button { height: 100%; }
+.program-row button[aria-pressed=true] img { display: none; }
+.program-row button[aria-pressed=true]::before { content: "Ⅱ"; }
+@container (max-width: 455px) {
+  .archive-grid { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
+  .folders { flex-direction: row; flex-wrap: wrap; gap: 2px; border: none; padding: 0; }
+  .folders > * { padding: 2px; gap: 3px; }
+  .columns, .program-row { grid-template-columns: 22px minmax(0,1fr) 38px 64px; }
+  .columns b:nth-child(2) { grid-column: 2; }
+  .program-row > span, .program-row time:last-of-type, .columns b:is(:first-child,:nth-child(4)) { display: none; }
+}
+@container (min-width: 650px) {
+  .archive-grid { grid-template-columns: 170px minmax(0,1fr); padding: 14px; }
+  .program-row { height: 36px; font-size: 14px; }
+  .episode-cover { max-width: 40%; max-height: 280px; margin-block: 12px; }
+  .reader:not(.cabinet), .app-pane { max-width: 800px; margin-inline: auto; width: 100%; padding: 24px; font-size: 15px; }
+}
+.episode-tools, .shelf-tabs, .preferences section, .marks, .tape-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+}
+.episode-tools .key, .preferences .key { min-height: 25px; font-size: inherit; }
+.cabinet button[aria-pressed=true], .marks [aria-pressed=true] { background: var(--selection); }
+.cabinet nav, .shelf-tabs, .shelf-tools { margin-bottom: 8px; }
+.reader :is(#shelf-sort,select[data-pref]) { min-height: 26px; width: auto; padding: 2px; font: inherit; border: 1px solid var(--rule-os); box-shadow: none; }
+.tapes { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(204px,100%),1fr)); gap: 12px; }
+.tapes li { padding: 7px; background: var(--title-os); border: 1px solid var(--line-os); box-shadow: inset 0 -3px var(--rule-os); }
+.tapes li:nth-child(3n+2) { background: var(--sky); }
+.tapes li:nth-child(3n) { background: var(--selection); }
+.tape-label { display: flex; align-items: center; gap: 8px; background: var(--paper-os); padding: 4px; }
+.tape-label img { width: 36px; height: 36px; object-fit: contain; }
+.tape-label a { display: block; font-size: 14px; line-height: 1.35; }
+.reels { display: flex; align-items: center; justify-content: space-between; margin: 7px auto; width: 65%; background: #342e51; padding: 4px 7px; box-shadow: 0 2px var(--rule-os); }
+.reels::before { content: ""; width: 46%; height: 8px; background: #aaa0c5; border-inline: 6px solid #776790; }
+.reels i { width: 16px; height: 16px; border: 4px dotted #9283b1; background: #ebe0f5; border-radius: 50%; }
+.reels i:first-child { order: -1; }
+.tapes .tape-label { border-top: 3px solid var(--rule-os); }
+.tape-controls, .tape-controls .marks { gap: 3px; }
+.tape-controls button { padding-inline: 4px; }
+.compact li { display: flex; align-items: center; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--rule-os); gap: 4px; }
+.compact .tape-label { flex: 1 0 min(140px,100%); }
+.compact .reels { display: none; }
+.preferences section { padding: 8px; border-bottom: 1px solid var(--rule-os); gap: 6px 12px; }
+.preferences h3 { width: 100%; font-size: 14px; margin: 0; color: var(--line-os); }
+.preferences label { display: flex; align-items: center; gap: 4px; }
+.preferences input[type=checkbox] { width: 14px; min-height: 14px; accent-color: var(--line-os); }
+.form, .field { grid-template-columns: minmax(0,1fr); }
+input, .field, .ops, .original, .what, .file { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.ops { flex-wrap: wrap; }
+@media (max-width:800px) {
+  :root:has(#mini:not([hidden])) { --task-h: 74px; }
+  #taskbar:has(#mini:not([hidden])) { padding-top: 40px; }
+  #mini { position: absolute; top: 2px; left: 3px; right: 3px; height: 36px; }
+  #taskbar #mini button, #taskbar .tray button, #taskbar .task-list button { min-width: 32px; justify-content: center; }
+  #taskbar #mini img { width: 28px; height: 28px; }
+  #mini span { font-size: 14px; }
+  #toast { bottom: calc(var(--task-h) + 8px); }
+  .reader button, .profile-links button, #notifications button, #queue button { min-height: 32px; }
+}
+
+:root.dark {
+  color-scheme: dark;
+  --paper-os: #29263e;
+  --title-os: #484263;
+  --line-os: #c2b3ed;
+  --rule-os: #766b99;
+  --ink-os: #f5edf8;
+  --selection: #79526f;
+  --sky: #375367;
+  --inactive: #36304d;
+}
+.dark .tray img, .dark .profile-body dt img { filter: brightness(1.7); }
+.dark #wallpaper { filter: brightness(.42) saturate(.75); }
+.dark body, .dark :is(.reader, .document, .app-pane, #dialog, #toast, #connection) {
+  color-scheme: dark;
+  --panel-2: var(--inactive);
+  --edge: var(--line-os);
+  --well: #1c1a2e;
+  --muted: #d5cde5;
+  --faint: #c3b6d6;
+  --line: #554d71;
+  --ink: var(--ink-os);
+  --paper-line: var(--rule-os);
+  --text: var(--ink-os);
+  --lav-lo: var(--rule-os);
+  --rose: var(--selection);
+}
+.dark body, .dark #win-home .client:has(.live-archive), .dark .paper textarea:focus { background: var(--paper-os); }
+.dark :is(.close,.key.primary,.live-archive,.archive-play,.no-recording,.archive-tools nav a[aria-current]) { color: var(--ink-os); }
+.dark :is(.program-row.current,.program-row:hover,.mail-row:hover,.folders > *:hover,.broadcast-actions [data-action=track],.archive-play,.archive-tools nav a[aria-current]) { background: var(--title-os); }
+.dark :is(.program-row,.mail-row,.profile-body dl > div) { border-color: var(--rule-os); }
+.dark .archive-tools input::placeholder, .dark .what .cat { color: var(--line-os); }
+:root:not(.dark) :is(.document,.app-pane,#toast,#connection) {
+  --mint: #24655e; --amber: #8a4903; --blue: #365398; --red: #972642;
+  --panel-2: var(--inactive); --text: var(--ink-os); --edge: var(--line-os); --lav-lo: var(--rule-os);
+}
+#connection { background: var(--inactive); color: var(--ink-os); pointer-events: none; }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }

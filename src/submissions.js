@@ -209,6 +209,7 @@ export function registerSubmission(onSuccess) {
     await api("items/" + kind, data);
     if (state.user?.id !== owner) return;
     drafts.delete(kind);
+    window.dispatchEvent(new Event("index-change"));
     try {
       sessionStorage.removeItem(storageName(kind));
     } catch {}

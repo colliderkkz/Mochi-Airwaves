@@ -1,52 +1,33 @@
-import { $, actions, api, esc, go, state, time, tracks } from "./ui.js";
+import { $, actions, esc, go, state, time, tracks } from "./ui.js";
 import { art } from "./window-manager.js";
-import { player } from "./player.js";
+import { listener as record, preferences, saveListener, shelf, resumeAt } from "./listener.js";
+import { applySound, player } from "./player.js";
 import "./desktop.css";
 const key = (label, action, value = "", attrs = "") =>
   `<button data-action="${action}" data-value="${esc(value)}" ${attrs}>${label}</button>`;
-let playlist = [],
-  library = { items: [], total: 0 };
-let statsKey,
-  record,
-  savedAt = 0;
-function localStats() {
-  const key = "airwaves.listener." + (state.user?.id || "guest");
-  if (statsKey !== key) {
-    if (statsKey) saveStats();
-    statsKey = key;
-    try {
-      record = JSON.parse(localStorage.getItem(key));
-    } catch {
-      record = null;
-    }
-    record ||= { first: Date.now(), seconds: 0, items: [] };
-    saveStats();
-  }
-  return {
-    ...record,
-    days: 1 + Math.max(0, Math.floor((Date.now() - record.first) / 86400000)),
-  };
+let playlist = [], savedAt = 0, shown;
+export function loadQueue() {
+  playlist = [...state.catalog].sort((a,b) => b.featured - a.featured);
+  for (const x of playlist) tracks.set(x.id, x);
+  shown = null;
+  const queue = $("#queue");
+  if (queue) queue.innerHTML = queueList();
 }
-function saveStats() {
-  if (!statsKey || !record) return;
-  try {
-    localStorage.setItem(statsKey, JSON.stringify(record));
-  } catch {}
+function queueList() {
+  return playlist.map(x => `<li>${key('<span data-track-state></span>', 'track', x.id)}
+    <a href="/podcast?item=${encodeURIComponent(x.id)}">${esc(x.title)}</a><time>${time(x.duration)}</time></li>`).join("") || "暂无节目";
 }
-window.addEventListener("pagehide", saveStats);
 function heardAudio(delta, id) {
   if (!id || !state.user) return;
-  localStats();
   record.seconds += delta;
   if (!record.items.includes(id)) record.items.push(id);
   if (Date.now() - savedAt > 5000) {
     savedAt = Date.now();
-    saveStats();
     updateStats();
   }
 }
 function updateStats() {
-  const s = localStats(),
+  const s = record,
     level = Math.floor(s.seconds / 3600) + 1;
   const el = $("#listener-level");
   if (!el) return;
@@ -61,13 +42,37 @@ function updateStats() {
   $("#heard-count").textContent = s.items.length + " 期";
 }
 const padTime = (n) => time(Number.isFinite(n) ? n : 0).padStart(5, "0");
+function setCover(img, path) {
+  const src = path || "/art/desktop/tower.png";
+  if (img.getAttribute("src") !== src) img.src = src;
+}
 function syncRadio() {
+  const mini = $("#mini"), el = $("#audio");
+  if (!mini) return;
+  const x = player.item || (!player.title && preferences.resume && shelf(state.catalog,"continue","saved")[0]) || playlist[0];
+  const pos = player.held || el.currentTime || (!player.title ? resumeAt(x?.id) : 0);
+  const duration = el.duration || player.item?.duration || (!player.title && x?.duration);
+  mini.hidden = !player.title;
+  if (player.title) {
+    setCover(mini.querySelector("img"), player.item?.cover);
+    const title = mini.querySelector("span");
+    if (title.textContent !== player.title) title.textContent = player.title;
+    mini.querySelector("[data-action=toggle]").textContent = el.paused ? "▶" : "Ⅱ";
+    mini.querySelector("progress").value = pos / (duration || 1);
+  }
   if (!$("#radio-title")) return;
-  const el = $("#audio"),
-    x = tracks.get(player.key) || playlist[0];
-  const index = library.items.findIndex((entry) => entry.id === x?.id);
-  const number =
-    index < 0 ? "" : "#" + String(library.total - index).padStart(3, "0") + " ";
+  const index = state.catalog.findIndex(entry => entry.id === x?.id);
+  const number = index < 0 || player.title && !player.item ? "" : "#" + String(state.catalog.length - index).padStart(3, "0") + " ";
+  const detail = $("#radio-detail");
+  if (shown !== x || !detail.hasChildNodes() || detail.dataset.title !== player.title) {
+    shown = x;
+    detail.dataset.title = player.title;
+    const episode = x?.kind === "podcast" && (!player.title || player.item) && (!x.status || x.status === "accepted");
+    setCover($(".sleeve-art img"), episode && x.cover);
+    detail.innerHTML = episode
+      ? `<a href="/podcast?item=${encodeURIComponent(x.id)}">${esc(x.title)}　› 节目详情</a><p>${esc(x.body || state.settings.intro)}</p>`
+      : `<p>${esc(state.settings.notice || state.settings.intro)}</p>`;
+  }
   $("#radio-title").textContent =
     number + (player.title || x?.title || "等待节目信号");
   $("#radio-stop").hidden = !player.title;
@@ -75,17 +80,17 @@ function syncRadio() {
     ? el.paused
       ? "已暂停"
       : "正在播放"
-    : "待机中";
+    : pos ? "可继续收听" : "待机中";
   $("#radio-time").textContent =
-    padTime(el.currentTime) + " / " + padTime(el.duration || x?.duration);
+    padTime(pos) + " / " + padTime(duration);
   $("#radio-seek").disabled = !Number.isFinite(el.duration);
   $("#radio-seek").style.setProperty(
     "--p",
-    (Number.isFinite(el.duration) ? (100 * el.currentTime) / el.duration : 0) +
+    (duration ? 100 * pos / duration : 0) +
       "%",
   );
-  $("#radio-seek").max = el.duration || 1;
-  $("#radio-seek").value = el.currentTime;
+  $("#radio-seek").max = duration || 1;
+  $("#radio-seek").value = pos;
   $("#repeat").setAttribute("aria-pressed", String(el.loop));
   $("#radio-toggle").textContent = el.paused ? "▶" : "Ⅱ";
 }
@@ -97,34 +102,30 @@ actions.radioPlay = () =>
   player.title
     ? actions.toggle()
     : playlist.length
-      ? actions.track(playlist[0].id)
+      ? actions.track((preferences.resume && shelf(state.catalog, "continue","saved")[0] || playlist[0]).id)
       : go("/podcast");
 actions.skip = (step) => {
-  if (!playlist.length) return go("/podcast");
-  const index = playlist.findIndex((x) => x.id === player.key);
-  return actions.track(
-    playlist[(index + Number(step) + playlist.length) % playlist.length].id,
-  );
+  const queue = player.item?.kind === "voice" && state.voices?.some(x => x.id === player.key)
+    ? state.voices : playlist;
+  if (!queue.length) return;
+  const index = queue.findIndex(x => x.id === player.key);
+  const next = index < 0 ? (Number(step) < 0 ? queue.length - 1 : 0)
+    : (index + Number(step) + queue.length) % queue.length;
+  if (queue[next].id !== player.key) return actions.track(queue[next].id);
 };
 actions.shuffle = () =>
   playlist.length
     ? actions.track(playlist[Math.floor(Math.random() * playlist.length)].id)
     : go("/podcast");
 actions.repeat = () => {
-  const el = $("#audio");
-  el.loop = !el.loop;
-  $("#repeat").setAttribute("aria-pressed", String(el.loop));
+  preferences.loop = !preferences.loop;
+  applySound();
+  saveListener();
+  const input = document.querySelector("[data-pref=loop]");
+  if (input) input.checked = preferences.loop;
+  syncRadio();
 };
 export async function radioPane() {
-  const [podcasts, featured] = await Promise.all([
-    api("items/podcast?page=1"),
-    api("featured"),
-  ]);
-  library = podcasts;
-  playlist = [
-    ...new Map([...featured, ...podcasts.items].map((x) => [x.id, x])).values(),
-  ];
-  playlist.forEach((x) => tracks.set(x.id, x));
   const live = state.live;
   return `<div class="radio-body">
       <div class="sleeve-art">
@@ -155,6 +156,7 @@ export async function radioPane() {
     </div>
       </div>
       </div>
+      <aside class="radio-extra"><div id="radio-detail"></div><h3>播放队列</h3><ol id="queue">${queueList()}</ol></aside>
       <div class="live-line">${
         live
           ? `<h3>${esc(live.title)}</h3>
@@ -164,7 +166,7 @@ export async function radioPane() {
       </div>`;
 }
 export async function profilePane() {
-  const mine = state.user ? await api("mine?page=1") : null;
+  const mine = state.user ? state.mine : null;
   const guestLabel = state.loginReady ? "用 X 登录" : "访客听众";
   const accountLabel = state.user ? "查看 @" + state.user.handle + " 的账号资料" : guestLabel;
   const avatar = state.user?.avatar ? `<img src="${esc(state.user.avatar)}" alt="">` : art("avatar");
@@ -194,7 +196,7 @@ export async function profilePane() {
       <div>
       <dt>
       ${art("calendar")}相遇天数</dt>
-      <dd>${localStats().days} 天</dd>
+      <dd>${1 + Math.max(0, Math.floor((Date.now() - record.first) / 86400000))} 天</dd>
       </div>
       <div>
       <dt>
@@ -205,9 +207,10 @@ export async function profilePane() {
       <div>
       <dt>
       ${art("mail")}我的投稿</dt>
-      <dd>${mine ? mine.total + " 件" : "未登录"}</dd>
+      <dd>${mine ? mine.length + " 件" : "未登录"}</dd>
       </div>
       </dl>
+      ${state.user ? '<div class="profile-links">' + key('<img src="/art/archive/cassette.png" alt=""> 我的磁带柜', "cabinet") + '<span data-resume></span></div>' : ""}
       </div>`;
 }
 export { updateStats };

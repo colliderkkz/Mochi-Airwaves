@@ -1,5 +1,5 @@
 import { cleanObjects, readObject } from "./storage.js";
-import { auth, viewer, loginReady } from "./auth.js";
+import { hash, auth, viewer, loginReady } from "./auth.js";
 import { active, archive, manageShow } from "./spaces.js";
 import { list, create, edit, media } from "./items.js";
 import { cleanLimits, fail, json, now, pageRows, query, rows, string } from "./common.js";
@@ -33,13 +33,30 @@ async function route(r, e) {
   if (area === "feed.xml" && r.method === "GET") return feed(e, url);
   if (area === "auth") return auth(r, e, op);
   const u = await viewer(r, e);
-  if (area === "station")
+  if (area === "station") {
+    // Optional on first load and occasional refresh, never on every live check.
+    const extra = {};
+    if (r.headers.get("X-Station-Index") === "1") {
+      const statements = [
+        query(e, `SELECT id,kind,title,cover,duration,published,featured,substr(body,1,320) body
+          FROM items WHERE kind='podcast' AND status='accepted' ORDER BY published DESC,id DESC`),
+      ];
+      if (u) statements.push(query(e, `SELECT id,kind,status,reply,created
+        FROM items WHERE owner=? AND kind IN ('letters','voice') ORDER BY created DESC,id DESC`, u.id));
+      const [catalog, mine] = await e.DB.batch(statements);
+      extra.catalog = catalog.results;
+      extra.mine = await Promise.all((mine?.results || []).map(async ({ reply, ...item }) => ({
+        ...item, replyTag: reply ? await hash(item.id + reply) : "",
+      })));
+    }
     return json({
+      ...extra,
       settings: await query(e, "SELECT * FROM settings").first(),
       live: await active(e),
       user: u,
       loginReady: loginReady(e),
     });
+  }
   if (area === "featured" && r.method === "GET")
     return json(await rows(e, "SELECT id,kind,title,cover,duration,published FROM items WHERE kind='podcast' AND status='accepted' AND featured=1 ORDER BY published DESC,id DESC"));
   if (area === "items" && r.method === "GET")
@@ -66,6 +83,11 @@ async function route(r, e) {
   if (!u) fail(401, "请先使用 X 账号登录");
   if (area === "mine" && r.method === "GET") {
     const kind = url.searchParams.get("kind");
+    if (op) {
+      const entry = await query(e, "SELECT id,kind,title,body,status,reply,created FROM items WHERE owner=? AND id=? AND kind!='podcast'", u.id, op).first();
+      if (!entry) fail(404, "投稿不存在");
+      return json(entry);
+    }
     if (kind && !["voice","letters"].includes(kind)) fail(400,"投稿类型无效");
     return json(
       await pageRows(

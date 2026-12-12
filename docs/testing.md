@@ -1,5 +1,14 @@
 # 本地预览与测试
 
+## 听众功能验收 · 2026-12-12
+
+执行 `npm run dev:test` 和 `npm test`，28 项通过。保持回环站运行，在安装 Python Playwright 和 Google Chrome 的环境执行 `python scripts/check-listener.py`。脚本在本地测试库创建独立听众和临时节目，引用回归录音，结束后清理新增记录，截图输出至 `.local/listener`。
+
+Chrome 验证了通知跳转和已读、登录账号的续播与静音、试听后恢复播放或暂停、系统媒体标题、切换节目、收藏与取消、稍后再听、听完归档、清除进度、退出登录、模拟媒体 503 与频道失败重试。正常流程没有控制台报错，截图时检查任务栏和主要内容横向溢出。使用浏览器视口模拟手机、平板，未在实体锁屏或生产账号上测试。
+
+[桌面](screenshots/listener/desktop.png) · [最小窗口](screenshots/listener/small.png) · [最大化](screenshots/listener/wide.png) · [设置](screenshots/listener/dark.png) · [磁带柜](screenshots/listener/tapes.png) · [平板](screenshots/listener/tablet.png) · [手机](screenshots/listener/mobile.png) · [手机磁带](screenshots/listener/cabinet.png) · [节目档案](screenshots/listener/archive.png) · [通知](screenshots/listener/notifications.png)
+
+
 ## 桌面 UI 修复验收 · 2026-12-11
 
 在本地 D1 和回环测试站上使用真实 Chrome 验收。桌面视口为 1280×720，手机视口为 390×844。

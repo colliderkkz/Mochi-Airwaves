@@ -16,10 +16,10 @@ export const state = {
   user: null,
   live: null,
 };
-export async function api(path, body) {
+export async function api(path, body, headers) {
   const opt =
     body === undefined
-      ? {}
+      ? { headers }
       : {
           method: "POST",
           body: body instanceof FormData ? body : JSON.stringify(body),
@@ -48,7 +48,7 @@ export function modal(html, kind = "") {
   $("#modal").innerHTML = html;
   if (!$("#dialog").open) $("#dialog").showModal();
 }
-export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const calm = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const loginReturnKey = "mochi.x-login.return";
 const currentView = () => location.pathname + location.search;
 function stationView(value) {

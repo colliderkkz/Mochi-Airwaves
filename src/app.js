@@ -1,4 +1,7 @@
 import "./style.css";
+import { appearance, settings } from "./settings.js";
+import { renderNotices, syncNotices } from "./notices.js";
+import { cabinet } from "./cabinet.js";
 import {
   $,
   actions,
@@ -17,11 +20,12 @@ import {
   activeApp,
   boot,
   client,
+  fitProfile,
   hasApp,
   openApp,
   shell,
 } from "./window-manager.js";
-import { radioPane, profilePane, updateStats } from "./desktop.js";
+import { loadQueue, radioPane, profilePane, updateStats } from "./desktop.js";
 import { inbox, podcast, liveArchive } from "./channels.js";
 import {
   draftForm,
@@ -29,8 +33,10 @@ import {
   registerSubmission,
   releaseMic,
 } from "./submissions.js";
-import { outputVolume, signal, stop } from "./player.js";
+import { loadListener } from "./listener.js";
+import { applySound, signal, stop } from "./player.js";
 import { admin } from "./admin.js";
+import "./listener.css";
 
 const locations = new Map(),
   revisions = new Map();
@@ -69,14 +75,7 @@ function navigateIcon(id) {
   openApp(id);
 }
 function systemPane(id) {
-  if (id === "settings")
-    return (
-      '<div class="reader"><label>播放音量 <input type="range" data-volume min="0" max="1" step=".01" value="' +
-      outputVolume() +
-      '"></label><p>' +
-      button("恢复默认桌面布局", "resetLayout") +
-      "</p></div>"
-    );
+  if (id === "settings") return settings();
   return (
     '<div class="reader"><h2>帮助与说明</h2><p>' +
     esc(state.settings.intro) +
@@ -89,6 +88,7 @@ async function content(id, url) {
   if (id === "home")
     return url.searchParams.has("archive") ? liveArchive(url) : radioPane();
   if (id === "profile") {
+    if (url.searchParams.has("cabinet") && state.user) return cabinet();
     if (url.searchParams.has("account") && state.user)
       return (
         '<div class="reader">' +
@@ -123,10 +123,12 @@ async function renderPane(id) {
   try {
     const html = await content(id, url);
     if (revisions.get(id) !== token || client(id) !== pane) return;
+    const scroll = pane.querySelector(".cabinet") && pane.scrollTop;
     pane.innerHTML = html;
+    if (id === "profile") fitProfile(!!pane.querySelector(".cabinet"));
     const slot = pane.querySelector("[data-draft-slot]");
     if (slot) slot.append(draftForm(id));
-    pane.scrollTop = 0;
+    pane.scrollTop = scroll && pane.querySelector(".cabinet") ? scroll : 0;
     signal();
     if (id === "profile") updateStats();
   } catch (err) {
@@ -149,10 +151,15 @@ function closePane(id) {
 actions.login = (target) => login(target || undefined);
 actions.dismissLogin = () => $("#dialog").close();
 actions.beginXLogin = (target) => beginXLogin(target || undefined);
+actions.radioWindow = () => {
+  if (routeUrl("home").searchParams.has("archive")) return go("/");
+  openApp("home");
+};
 actions.openAdmin = () => navigateIcon("admin");
 actions.openChannel = navigateIcon;
 actions.account = () =>
   state.user ? setView("profile", "/?account=1") : beginXLogin("/?account=1");
+actions.cabinet = () => setView("profile", "/?cabinet=1");
 actions.showStats = () => setView("profile", "/");
 actions.retry = (id) => renderPane(id);
 actions.logout = async () => {
@@ -165,6 +172,7 @@ actions.withdraw = async (id, node) => {
   if (!confirm("撤回这份投稿？撤回后将无法再次公开。")) return;
   const owner = node.closest("[data-win]").dataset.win;
   await api("mine/" + encodeURIComponent(id), {});
+  window.dispatchEvent(new Event("index-change"));
   await renderPane(owner);
 };
 registerSubmission((id) => setView(id, "/" + id + "?view=mine"));
@@ -239,6 +247,7 @@ function scheduleExpiry() {
     () => {
       if (Date.now() < live.expires * 1000) return scheduleExpiry();
       state.live = null;
+      syncNotices();
       updateLive();
       if (
         client("admin") &&
@@ -255,10 +264,14 @@ function offline() {
     textContent: "连接中断，网络恢复后将重新连接。",
   });
 }
-async function refresh() {
+let indexedAt = 0, pendingStation = false;
+async function refresh(force = false) {
+  if (force !== true && pendingStation) return;
   const request = ++stationRequest;
+  pendingStation = true;
   try {
-    const next = await api("station");
+    const index = force === true || Date.now() - indexedAt > 300000 && !document.hidden || !started;
+    const next = await api("station", undefined, index ? { "X-Station-Index": "1" } : undefined);
     if (request !== stationRequest) return;
     const previousOwner = state.user?.id,
       identity = previousOwner !== next.user?.id;
@@ -269,7 +282,24 @@ async function refresh() {
     const changedLogin = state.loginReady !== next.loginReady;
     const changedUser =
       JSON.stringify(state.user) !== JSON.stringify(next.user);
+    if (started && identity) {
+      forgetDrafts(previousOwner);
+      stop();
+      location.replace("/");
+      return;
+    }
+    const newCatalog = next.catalog && JSON.stringify(next.catalog) !== JSON.stringify(state.catalog);
+    const newMail = next.mine && JSON.stringify(next.mine) !== JSON.stringify(state.mine);
     Object.assign(state, next);
+    if (!started) {
+      loadListener(state.user?.id);
+      applySound();
+      appearance();
+    }
+    if (next.catalog) {
+      indexedAt = Date.now();
+      if (newCatalog) loadQueue();
+    }
     scheduleExpiry();
     $("#connection").hidden = true;
     if (!started) {
@@ -277,10 +307,11 @@ async function refresh() {
       const returned = loginReturn();
       if (returned) history.replaceState(null, "", returned.view);
       const target = location.pathname + location.search;
-      const targetApp = target === "/?account=1" ? "profile" : location.pathname.split("/")[1] || "home";
+      const targetApp = ["/?account=1", "/?cabinet=1"].includes(target) ? "profile" : location.pathname.split("/")[1] || "home";
       const explicit = target !== "/" && hasApp(targetApp);
       if (explicit) locations.set(targetApp, target);
       boot({ open: renderPane, close: closePane, focus: reflect });
+      syncNotices();
       if (explicit) openApp(targetApp);
       reflect(activeApp());
       if (returned) {
@@ -296,31 +327,42 @@ async function refresh() {
       }
       return;
     }
-    if (identity) {
-      forgetDrafts(previousOwner);
-      if (!state.user) await stop();
-      if (!state.user?.admin && client("admin"))
-        actions.windowCommand("admin/close");
-      for (const id of ["letters", "voice"])
-        if (client(id)) await setView(id, root(id));
+    if (changedLive || newMail || newCatalog) syncNotices();
+    if (newCatalog) {
+      signal();
+      if (client("podcast") && !routeUrl("podcast").searchParams.has("item")) renderPane("podcast");
     }
     if (changedUser) {
+      if (!state.user?.admin && client("admin")) actions.windowCommand("admin/close");
       if (!state.user?.admin && $("#dialog.archive-editor[open]")) $("#dialog").close();
       refreshArchive();
     }
     if (changedSettings || changedUser || changedLogin) shell();
+    if ((changedUser || changedLogin) && client("settings")) renderPane("settings");
     const prompt = $("#dialog[open] [data-login-target]");
     if (prompt && state.user) $("#dialog").close();
     else if (prompt && changedLogin) login(prompt.dataset.loginTarget);
     if (changedLive || changedSettings) updateLive();
-    if ((changedUser || changedLogin) && client("profile")) renderPane("profile");
+    if ((changedUser || changedLogin || newCatalog || newMail) && client("profile")) renderPane("profile");
     for (const b of document.querySelectorAll("[data-action=retry]"))
       renderPane(b.dataset.value);
   } catch {
     offline();
+  } finally {
+    if (request === stationRequest) pendingStation = false;
   }
 }
-window.addEventListener("online", refresh);
+window.addEventListener("storage", event => {
+  if (!started || event.key !== "airwaves.listener." + (state.user?.id || "guest")) return;
+  loadListener(state.user?.id);
+  appearance();
+  applySound();
+  renderNotices();
+  signal();
+  updateStats();
+});
+window.addEventListener("index-change", () => refresh(true));
+window.addEventListener("online", () => refresh(true));
 window.addEventListener("offline", offline);
 function refreshArchive() {
   if (client("home") && routeUrl("home").searchParams.has("archive")) renderPane("home");
@@ -328,7 +370,7 @@ function refreshArchive() {
 window.addEventListener("archive-change", refreshArchive);
 window.addEventListener("station-change", async () => {
   const revision = revisions.get("admin");
-  await refresh();
+  await refresh(true);
   if (revision === revisions.get("admin")) await renderPane("admin");
 });
 await refresh();

@@ -292,7 +292,10 @@ export async function admin(url) {
     "</section></div>"
   );
 }
-const refresh = () => window.dispatchEvent(new Event("admin-change"));
+const refresh = () => {
+  window.dispatchEvent(new Event("admin-change"));
+  window.dispatchEvent(new Event("index-change"));
+};
 function editor(html) {
   const pane = $("#win-admin .client");
   if (pane)

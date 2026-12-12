@@ -1,3 +1,4 @@
+import { preferences } from "./listener.js";
 import { $, actions, esc, state } from "./ui.js";
 
 const specs = {
@@ -5,8 +6,8 @@ const specs = {
   podcast: ["节目档案", 150, 58, 500, 234, 270, 168],
   letters: ["投递箱", 651, 324, 408, 242, 250, 168],
   voice: ["留声机", 686, 115, 288, 210, 248, 168],
-  profile: ["听众档案", 1010, 18, 248, 214, 248, 214],
-  settings: ["系统设置", 440, 180, 340, 190, 260, 150],
+  profile: ["听众档案", 1010, 18, 266, 252, 248, 200],
+  settings: ["系统设置", 440, 110, 410, 494, 260, 150],
   help: ["帮助与说明", 440, 180, 360, 210, 250, 150],
   admin: ["管理室", 120, 40, 1020, 580, 360, 240],
 };
@@ -66,7 +67,8 @@ function fitStage() {
 }
 function geometry(m) {
   const { w, h } = area(),
-    [, x, y, width, height] = specs[m.id];
+    [, x, y, width, height] = m.id === "profile" && m.cabinet
+      ? ["", 0, 18, 504, 466] : specs[m.id];
   const r = m.normal || {
     x: m.id === "profile" ? w - width - 22 : x + Math.round((w - 1280) / 2),
     y: m.id === "profile" ? y : y + Math.round((h - 692) / 2),
@@ -76,6 +78,11 @@ function geometry(m) {
   const cw = clamp(r.w, Math.min(w, m.minW), w),
     ch = clamp(r.h, Math.min(h, m.minH), h);
   return { x: clamp(r.x, 0, w - cw), y: clamp(r.y, 0, h - ch), w: cw, h: ch };
+}
+export function fitProfile(cabinet) {
+  const m = windows.get("profile");
+  m.cabinet = cabinet;
+  position(m);
 }
 function position(m) {
   if (!m.el) return;
@@ -91,16 +98,19 @@ function position(m) {
   m.el.classList.toggle("active-window", active === m.id);
   m.el.hidden = m.status !== "open" || (mobile.matches && active !== m.id);
 }
-function save() {
+export function saveLayout() {
+  if (!preferences.remember) {
+    try { localStorage.removeItem(storageKey); } catch {}
+    return;
+  }
   const entries = {};
   for (const m of windows.values())
-    if (!["settings", "help"].includes(m.id))
-      entries[m.id] = {
-        status: m.status,
-        normal: m.normal,
-        full: m.full,
-        z: m.z,
-      };
+    entries[m.id] = {
+      status: ["settings", "help"].includes(m.id) ? "closed" : m.status,
+      normal: m.normal,
+      full: m.full,
+      z: m.z,
+    };
   try {
     localStorage.setItem(storageKey, JSON.stringify({ active, entries }));
   } catch {}
@@ -118,14 +128,9 @@ function create(m) {
   ];
   el.innerHTML =
     `<header class="caption">${art(symbol(m.id))}<b>${esc(title(m.id))}</b><div>${controls.map(([op, label, g]) => `<button data-action="windowCommand" data-value="${m.id}/${op}" aria-label="${label}${esc(title(m.id))}" title="${label}">${g}</button>`).join("")}</div></header><div class="client"></div>` +
-    (m.id === "profile"
-      ? ""
-      : directions
-          .map(
-            (d) =>
-              `<i class="resize-handle" data-edge="${d}" aria-hidden="true"></i>`,
-          )
-          .join(""));
+    directions.map(d =>
+      `<i class="resize-handle" data-edge="${d}" aria-hidden="true"></i>`
+    ).join("");
   m.el = el;
   $("#app").append(el);
   position(m);
@@ -153,6 +158,8 @@ function refreshTasks() {
 function draw() {
   for (const m of windows.values()) position(m);
   refreshTasks();
+  const current = $(".task-list [aria-pressed=true]");
+  current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   for (const a of $("#nav").children)
     a.classList.toggle("selected", a.dataset.open === active);
   $("#system-menu").hidden = !menu;
@@ -166,7 +173,7 @@ function foreground() {
 }
 function commitFocus() {
   draw();
-  save();
+  saveLayout();
   hooks.focus(active);
 }
 export function openApp(id) {
@@ -186,6 +193,7 @@ function closeApp(m) {
   if (hooks.close(m.id) === false) return false;
   m.el?.remove();
   m.el = null;
+  m.cabinet = false;
   m.status = "closed";
   m.full = false;
   return true;
@@ -283,7 +291,7 @@ export function boot(callbacks) {
   hooks = callbacks;
   let stored;
   try {
-    stored = JSON.parse(localStorage.getItem(storageKey));
+    stored = preferences.remember && JSON.parse(localStorage.getItem(storageKey));
   } catch {}
   fitStage();
   $("#app").replaceChildren();
@@ -319,7 +327,13 @@ export function boot(callbacks) {
     )
     .join("");
   $("#taskbar").innerHTML =
-    `<button class="start" data-action="start">${art("flag")} START</button><div class="quick-launch"><button data-action="showDesktop" aria-label="显示桌面">${art("screen")}</button></div><div class="task-list"></div><div class="tray"><button id="volume-button" data-action="volumePanel" aria-label="播放音量" aria-controls="volume-panel" aria-expanded="false">${art("speaker")}</button>${art("wifi")}<time></time></div>`;
+    `<button class="start" data-action="start">${art("flag")} START</button><div class="quick-launch"><button data-action="showDesktop" aria-label="显示桌面">${art("screen")}</button></div><div class="task-list"></div><section id="mini" aria-label="迷你播放器" hidden>
+      <button data-action="radioWindow" title="返回收音机"><img alt=""><span></span></button>
+      <button data-action="skip" data-value="-1" aria-label="上一期">❙◀</button>
+      <button data-action="toggle" aria-label="播放或暂停"></button>
+      <button data-action="skip" data-value="1" aria-label="下一期">▶❙</button>
+      <progress max="1" aria-label="播放进度"></progress></section>
+    <div class="tray"><button id="notices" data-action="notices" aria-label="电波通知" aria-controls="notifications" aria-expanded="false">${art("mail")}</button><button id="volume-button" data-action="volumePanel" aria-label="播放音量" aria-controls="volume-panel" aria-expanded="false">${art("speaker")}</button>${art("wifi")}<time></time></div>`;
   initialised = true;
   shell();
   clock();
@@ -335,6 +349,7 @@ export function boot(callbacks) {
 }
 window.addEventListener("resize", () => {
   fitStage();
+  gesture = null;
   if (initialised) draw();
 });
 document.addEventListener("keydown", (e) => {
@@ -350,7 +365,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   if (!$("#volume-panel").hidden && !e.target.closest("#volume-button, #volume-panel"))
     setVolumePanel(false);
-  if (menu && !e.target.closest("#taskbar")) {
+  if (menu && !e.target.closest(".start")) {
     menu = false;
     draw();
   }
@@ -402,6 +417,11 @@ document.addEventListener("pointermove", (e) => {
   if (!edge) {
     left = clamp(r.x + dx, 0, w - r.w);
     top = clamp(r.y + dy, 0, h - r.h);
+    // Snap at the work area's edges, including the top of the taskbar.
+    if (left < 9) left = 0;
+    else if (w - left - r.w < 9) left = w - r.w;
+    if (top < 9) top = 0;
+    else if (h - top - r.h < 9) top = h - r.h;
     right = left + r.w;
     bottom = top + r.h;
   } else {
@@ -416,7 +436,7 @@ document.addEventListener("pointermove", (e) => {
 function endGesture(e) {
   if (gesture?.id === e.pointerId) {
     gesture = null;
-    save();
+    saveLayout();
   }
 }
 for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
